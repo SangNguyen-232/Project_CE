@@ -1,0 +1,74 @@
+{
+  "calibration_metadata": {
+    "version": "1.1.0-proposal",
+    "description": "Cau hinh hieu chuan quang pho NIR, nguong Physical GATE 3 nhom loi va bo loc da cam bien Task T7",
+    "date_created": "2026-10-13",
+    "status": "TRIAL_UNVALIDATED",
+    "note": "Cap nhat nguong bao hoa 1900mV (Proposal Muc 3.9), nguong dut day 5.0mV, troi nen AMBIENT_EXCESS 3.0mV, phat hien bot khi TREND > 2%, va bo loc gai nhon SPIKES."
+  },
+  "tmp117_temperature": {
+    "t_ref_celsius": 25.0,
+    "t_min_valid_celsius": 15.0,
+    "t_max_valid_celsius": 40.0,
+    "t_gate_tolerance_celsius": 1.0,
+    "t_max_drift_rate_celsius_per_sample": 0.3,
+    "max_data_age_ms": 1000,
+    "enable_temperature_compensation": false,
+    "thermal_coefficients": {
+      "alpha_850": 0.0020,
+      "alpha_940": 0.0025,
+      "alpha_1050": 0.0030,
+      "unit": "1/degC",
+      "status": "TRIAL_ESTIMATE_NOT_EMPIRICAL"
+    }
+  },
+  "tsl2591_ambient_light": {
+    "nominal_gain": "25X_MED",
+    "nominal_integration_ms": 100,
+    "max_data_age_ms": 1000,
+    "dark_baseline": {
+      "ch0_full_counts_baseline": 12.0,
+      "ch1_ir_counts_baseline": 4.0,
+      "lux_baseline": 0.0025,
+      "status": "DARK_BOX_CLOSED_BENCHMARK"
+    },
+    "leakage_thresholds": {
+      "ch0_leakage_warning_delta_counts": 25.0,
+      "ch0_leakage_reject_delta_counts": 80.0,
+      "ch1_ir_leakage_warning_delta_counts": 15.0,
+      "ch1_ir_leakage_reject_delta_counts": 50.0,
+      "lux_warning_threshold": 0.05,
+      "lux_reject_threshold": 0.20
+    },
+    "saturation_count_limit": 36863
+  },
+  "opt101_ads1115_optical": {
+    "supply_voltage_v": 3.3,
+    "ads1115_pga_range_mv": 4096.0,
+    "s_min_disconnect_cutoff_mv": 5.0,
+    "s_max_saturation_cutoff_mv": 1900.0,
+    "nominal_dark_offset_mv": 7.5,
+    "ambient_excess_threshold_mv": 3.0,
+    "max_baseline_drift_mv": 3.0,
+    "max_dark_noise_sigma_mv": 1.5,
+    "air_bubble_trend_threshold_pct": 2.0
+  },
+  "outlier_detection": {
+    "default_method": "tukey_iqr",
+    "tukey_k_factor": 1.5,
+    "min_channels_agreement": 2,
+    "mad_threshold": 3.0
+  },
+  "filter_settings": {
+    "hampel_spike_filter": {
+      "window_size": 3,
+      "n_sigmas": 3.0
+    },
+    "savitzky_golay": {
+      "polyorder": 2,
+      "window_length": 5
+    },
+    "moving_average_window": 5,
+    "median_filter_size": 5
+  }
+}
