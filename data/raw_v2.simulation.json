@@ -1,0 +1,16 @@
+{
+  "status": "SIMULATED_NOT_EMPIRICAL",
+  "seed": 42,
+  "n_per_group": 30,
+  "config_sha256": "13762ffa4f0c8cec150f4f27ca4705b1ee62edb77a6b0d85f7fead0d99cf8304",
+  "raw_sha256": "765764a7cc3a16f924b7f9eb6a92f5f976dc1589f65cfcd7fcb9e62317a7bb76",
+  "assumptions": "Independent intensity levels; NO calibrated glucose absorption; Gaussian plus common noise, refill offsets, ADC quantization; scripted faults",
+  "environment": {
+    "python": "3.11.7",
+    "numpy": "1.26.4",
+    "pandas": "2.1.4",
+    "scipy": "1.11.4",
+    "matplotlib": "3.9.4",
+    "pyserial": "3.5"
+  }
+}

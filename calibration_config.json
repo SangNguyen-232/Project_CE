@@ -1,74 +1,106 @@
 {
-  "calibration_metadata": {
-    "version": "1.1.0-proposal",
-    "description": "Cau hinh hieu chuan quang pho NIR, nguong Physical GATE 3 nhom loi va bo loc da cam bien Task T7",
-    "date_created": "2026-10-13",
-    "status": "TRIAL_UNVALIDATED",
-    "note": "Cap nhat nguong bao hoa 1900mV (Proposal Muc 3.9), nguong dut day 5.0mV, troi nen AMBIENT_EXCESS 3.0mV, phat hien bot khi TREND > 2%, va bo loc gai nhon SPIKES."
+  "schema_version": 2,
+  "config_version": "2.0.0-trial",
+  "qc_registry_version": "2.0.0",
+  "status": "PROVISIONAL",
+  "hardware": {
+    "revision": "UNVERIFIED",
+    "pga_mv": 2048,
+    "adc_rate_sps": 128,
+    "led_current_ma": {
+      "850": 20.0,
+      "940": 20.0,
+      "1050": 20.0
+    },
+    "tsl_gain": "25X_MED",
+    "tsl_integration_ms": 100,
+    "verified": false
   },
-  "tmp117_temperature": {
-    "t_ref_celsius": 25.0,
-    "t_min_valid_celsius": 15.0,
-    "t_max_valid_celsius": 40.0,
-    "t_gate_tolerance_celsius": 1.0,
-    "t_max_drift_rate_celsius_per_sample": 0.3,
-    "max_data_age_ms": 1000,
-    "enable_temperature_compensation": false,
-    "thermal_coefficients": {
-      "alpha_850": 0.0020,
-      "alpha_940": 0.0025,
-      "alpha_1050": 0.0030,
-      "unit": "1/degC",
-      "status": "TRIAL_ESTIMATE_NOT_EMPIRICAL"
+  "channels": {
+    "850": {
+      "weak_min_mv": 5.0,
+      "saturation_mv": 1900.0,
+      "dark_baseline_mv": 7.5,
+      "dark_excess_mv": 3.0,
+      "dark_drift_mv": 3.0,
+      "noise_floor_mv": 0.5,
+      "noise_sigma0_mv": 0.5,
+      "noise_rho": 0.0
+    },
+    "940": {
+      "weak_min_mv": 5.0,
+      "saturation_mv": 1900.0,
+      "dark_baseline_mv": 7.5,
+      "dark_excess_mv": 3.0,
+      "dark_drift_mv": 3.0,
+      "noise_floor_mv": 0.5,
+      "noise_sigma0_mv": 0.5,
+      "noise_rho": 0.0
+    },
+    "1050": {
+      "weak_min_mv": 5.0,
+      "saturation_mv": 1900.0,
+      "dark_baseline_mv": 7.5,
+      "dark_excess_mv": 3.0,
+      "dark_drift_mv": 3.0,
+      "noise_floor_mv": 0.5,
+      "noise_sigma0_mv": 0.5,
+      "noise_rho": 0.0
     }
   },
-  "tsl2591_ambient_light": {
-    "nominal_gain": "25X_MED",
-    "nominal_integration_ms": 100,
-    "max_data_age_ms": 1000,
-    "dark_baseline": {
-      "ch0_full_counts_baseline": 12.0,
-      "ch1_ir_counts_baseline": 4.0,
-      "lux_baseline": 0.0025,
-      "status": "DARK_BOX_CLOSED_BENCHMARK"
-    },
-    "leakage_thresholds": {
-      "ch0_leakage_warning_delta_counts": 25.0,
-      "ch0_leakage_reject_delta_counts": 80.0,
-      "ch1_ir_leakage_warning_delta_counts": 15.0,
-      "ch1_ir_leakage_reject_delta_counts": 50.0,
-      "lux_warning_threshold": 0.05,
-      "lux_reject_threshold": 0.20
-    },
-    "saturation_count_limit": 36863
+  "temperature": {
+    "min_c": 15.0,
+    "max_c": 40.0,
+    "reference_c": 25.0,
+    "tolerance_c": 1.0,
+    "max_age_ms": 1000,
+    "max_slope_c_per_s": 0.05,
+    "compensation_enabled": false
   },
-  "opt101_ads1115_optical": {
-    "supply_voltage_v": 3.3,
-    "ads1115_pga_range_mv": 4096.0,
-    "s_min_disconnect_cutoff_mv": 5.0,
-    "s_max_saturation_cutoff_mv": 1900.0,
-    "nominal_dark_offset_mv": 7.5,
-    "ambient_excess_threshold_mv": 3.0,
-    "max_baseline_drift_mv": 3.0,
-    "max_dark_noise_sigma_mv": 1.5,
-    "air_bubble_trend_threshold_pct": 2.0
+  "ambient": {
+    "baseline_ch0": 12,
+    "baseline_ch1": 4,
+    "max_delta_ch0": 80,
+    "max_delta_ch1": 50,
+    "max_lux": 0.2,
+    "saturation_counts": 36863
   },
-  "outlier_detection": {
-    "default_method": "tukey_iqr",
-    "tukey_k_factor": 1.5,
-    "min_channels_agreement": 2,
-    "mad_threshold": 3.0
+  "hampel": {
+    "window": 5,
+    "k": 3.0,
+    "global_candidate_k": 3.5
   },
-  "filter_settings": {
-    "hampel_spike_filter": {
-      "window_size": 3,
-      "n_sigmas": 3.0
-    },
-    "savitzky_golay": {
-      "polyorder": 2,
-      "window_length": 5
-    },
-    "moving_average_window": 5,
-    "median_filter_size": 5
+  "shadow": {
+    "min_n": 5,
+    "common_mode_log_limit": 0.02,
+    "ratio_log_limit": 0.02,
+    "k_common": 3.5,
+    "k_ratio": 4.0,
+    "policy": "warn"
+  },
+  "group_qc": {
+    "min_valid": 8,
+    "max_reject_fraction": 0.2,
+    "min_context_coverage": 0.5,
+    "max_trend_fraction": 0.02,
+    "max_cv_percent": 2.0,
+    "cadence_ms": 500,
+    "cadence_tolerance_fraction": 0.1,
+    "max_abs_lag1": 0.4
+  },
+  "reference": {
+    "interpolation_enabled": true,
+    "max_gap_ms": 3600000,
+    "max_drift_fraction": 0.02,
+    "interpolation_uncertainty_fraction": 0.002
+  },
+  "comparators": {
+    "ma_window": 3,
+    "sg_window": 5,
+    "sg_polyorder": 2
+  },
+  "calibration": {
+    "noise_profile": "noise_profile.json",
+    "source": "ASSUMED_NOT_EMPIRICAL"
   }
 }

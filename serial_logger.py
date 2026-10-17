@@ -1,232 +1,155 @@
 #!/usr/bin/env python3
-"""serial_logger.py
-CHUONG TRINH THU THAP DU LIEU SERIAL TU ESP32-S3 CHO PIPELINE TASK T7
-Ket noi USB Serial CDC, dieu khien phien do, va ghi tap tin data/raw_dataset.csv.
-
-CHU Y KHOA HOC VA VAN HANH:
-- Bo loc du lieu thuc nghiem chi hoat dong tren dung dich mau hoac nuoc cat (in-vitro).
-- Tu dong gui lenh STOP khi ngat chuong trinh de dam bao LED luon tat an toan.
-- Schema du lieu dong bo 100% voi pipeline xu ly tin hieu Task T7.
-"""
-
-import sys
-import os
-import time
+"""Version-2 acknowledged Serial acquisition. Firmware must implement docs/FIRMWARE_CONTRACT.md."""
 import argparse
-import datetime
-from typing import Optional
+import csv
+import io
+import json
+import logging
+import time
+from pathlib import Path
+from nir_pipeline.schema import V2_COLUMNS,WIRE_COLUMNS,RecordValidator,SchemaError,read_csv
+from nir_pipeline.config import load_config
+from nir_pipeline.provenance import write_json,write_csv,sha256,environment,code_identity,utc_now
 
-try:
-    import serial
-    import serial.tools.list_ports
-except ImportError:
-    print("[ERROR] Thieu thu vien 'pyserial'. Vui long cai dat: pip install pyserial")
-    sys.exit(1)
-
-# Schema chuan Task T7 (24 cot)
-STANDARD_CSV_HEADER = (
-    "session_id,batch_id,sample_id,concentration,repetition_id,timestamp,"
-    "S850_on,S940_on,S1050_on,"
-    "S850_dark_pre,S940_dark_pre,S1050_dark_pre,"
-    "S850_dark_post,S940_dark_post,S1050_dark_post,"
-    "tmp117_temp_c,tmp117_status,tmp117_age_ms,"
-    "tsl2591_ch0_raw,tsl2591_ch1_raw,tsl2591_lux,tsl2591_gain,tsl2591_integration_ms,tsl2591_status"
-)
+LOG=logging.getLogger(__name__)
 
 
-def list_serial_ports():
-    """Liet ke danh sach cac cong COM hien co."""
-    ports = serial.tools.list_ports.comports()
-    print("\n[DANH SACH CONG SERIAL KHA DUNG]:")
-    if not ports:
-        print("  (Khong tim thay cong COM nao. Kiem tra cap ket noi USB ESP32-S3)")
-        return []
-    for p in ports:
-        desc = f"  * {p.device}: {p.description}"
-        if "USB" in p.description or "JTAG" in p.description or "CDC" in p.description or "CH340" in p.description or "CP210" in p.description:
-            desc += " <-- [GOI Y ESP32-S3]"
-        print(desc)
-    print()
-    return [p.device for p in ports]
+class ProtocolError(RuntimeError):
+    pass
 
 
-def ensure_csv_file(filepath: str):
-    """Kiem tra va khoi tao tep CSV voi tieu de neu chua ton tai."""
-    os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
-    if not os.path.exists(filepath) or os.path.getsize(filepath) == 0:
-        with open(filepath, 'w', encoding='utf-8') as f:
-            f.write(STANDARD_CSV_HEADER + "\n")
-        print(f"[FILE] Da tao tep moi voi tieu de chuan: {filepath}")
-    else:
-        print(f"[FILE] Ghi noi tiep vao tep ton tai: {filepath}")
+class RequestClient:
+    def __init__(self,port,wire_log,timeout=3.0):
+        self.port=port;self.wire_log=wire_log;self.timeout=timeout;self.sequence=0
+
+    def readline(self):
+        raw=self.port.readline()
+        if raw:
+            self.wire_log.write(raw);self.wire_log.flush()
+            try: return raw.decode('utf-8',errors='strict').rstrip('\r\n')
+            except UnicodeDecodeError as exc: raise ProtocolError('Non UTF-8 serial data; raw bytes preserved') from exc
+        return ''
+
+    def send(self,command):
+        self.sequence+=1;seq=self.sequence
+        self.port.write(f'REQ {seq} {command}\n'.encode('utf-8'))
+        self.port.flush();deadline=time.monotonic()+self.timeout
+        while time.monotonic()<deadline:
+            line=self.readline()
+            if not line or line.startswith('#'): continue
+            parts=line.split(' ',3)
+            if len(parts)>=3 and parts[:2]==['ACK',str(seq)]:
+                if parts[2]!='OK': raise ProtocolError(f'Command rejected: {command}: {line}')
+                return parts[3] if len(parts)==4 else ''
+            raise ProtocolError(f'Unexpected message while awaiting ACK {seq}: {line}')
+        raise ProtocolError(f'ACK timeout: {command}')
 
 
-def parse_and_display_frame(line: str, out_file, replace_iso_timestamp: bool = True):
-    """
-    Kiem tra va luu dong CSV, hien thi thong tin truc quan tren console.
-    """
-    parts = line.strip().split(',')
-    if len(parts) < 24:
-        # Dong khong du so cot CSV
-        return
-
-    # Thay the timestamp bang thoi gian ISO 8601 chuan tu may tinh neu yeu cau
-    if replace_iso_timestamp:
-        iso_now = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-        parts[5] = iso_now
-        formatted_line = ",".join(parts)
-    else:
-        formatted_line = line.strip()
-
-    # Ghi vao tap tin CSV
-    out_file.write(formatted_line + "\n")
-    out_file.flush()
-
-    # Hien thi tong ket truc quan
-    try:
-        sample_id = parts[2]
-        conc = float(parts[3])
-        rep = int(parts[4])
-        s850_corr = float(parts[6]) - (float(parts[9]) + float(parts[12])) / 2.0
-        s940_corr = float(parts[7]) - (float(parts[10]) + float(parts[13])) / 2.0
-        s1050_corr = float(parts[8]) - (float(parts[11]) + float(parts[14])) / 2.0
-        temp = float(parts[15])
-        t_status = parts[16]
-        ch0 = int(parts[18])
-        ch1 = int(parts[19])
-        amb_status = parts[23]
-
-        print(f"[FRAME {rep:2d}] {sample_id:<12} (C={conc:5.1f}) | "
-              f"CORR: [850={s850_corr:6.2f}mV, 940={s940_corr:6.2f}mV, 1050={s1050_corr:6.2f}mV] | "
-              f"TMP117: {temp:5.2f}°C ({t_status}) | "
-              f"TSL2591: [CH0={ch0:3d}, CH1={ch1:3d}] ({amb_status})")
-    except Exception as e:
-        print(f"[CSV RAW] {formatted_line}")
-
-
-def run_logger(args):
-    """Chuong trinh thu thap du lieu chinh."""
-    port_name = args.port
-    if not port_name:
-        available = list_serial_ports()
-        if not available:
-            print("[ERROR] Khong tim thay cong COM nao. Vui long cam ESP32-S3.")
-            return 1
-        port_name = available[0]
-        print(f"[AUTO] Tu dong chon cong: {port_name}")
-
-    print(f"[CONNECT] Dang mo cong {port_name} tai {args.baud} baud...")
-    try:
-        ser = serial.Serial(
-            port=port_name,
-            baudrate=args.baud,
-            timeout=1.0,
-            write_timeout=1.0
-        )
-        # ESP32-S3 USB CDC DTR/RTS flags
-        ser.dtr = True
-        ser.rts = False
-        time.sleep(1.0)
-    except Exception as err:
-        print(f"[ERROR] Khong the ket noi {port_name}: {err}")
-        return 1
-
-    print(f"[SUCCESS] Ket noi thanh cong voi {port_name}!")
-    ensure_csv_file(args.output)
-
-    try:
-        with open(args.output, 'a', encoding='utf-8') as csv_out:
-            # Gui cau hinh phien do neu duoc chi dinh
-            if args.sample:
-                ser.write(f"SET SAMPLE {args.sample}\n".encode())
-                time.sleep(0.05)
-            if args.conc is not None:
-                ser.write(f"SET CONC {args.conc}\n".encode())
-                time.sleep(0.05)
-            if args.reps:
-                ser.write(f"SET REPS {args.reps}\n".encode())
-                time.sleep(0.05)
-            if args.interval:
-                ser.write(f"SET INTERVAL {args.interval}\n".encode())
-                time.sleep(0.05)
-
-            # Chon che do
-            if args.mode.upper().startswith("DIAG"):
-                ser.write(b"MODE DIAG\n")
-            else:
-                ser.write(b"MODE MEAS\n")
-            time.sleep(0.05)
-
-            # Bat dau thu thap neu co co --start
-            if args.start:
-                print(f"[START] Gui lenh bat dau thu thap me: {args.sample or 'WATER_A'} (reps={args.reps})...")
-                ser.write(b"START\n")
-
-            print("\n[STREAMING] Dang lang nghe du lieu... Nhan Ctrl+C de dung an toan.\n")
-
-            while True:
-                line_bytes = ser.readline()
-                if not line_bytes:
-                    continue
-                try:
-                    line = line_bytes.decode('utf-8', errors='replace').strip()
-                except Exception:
-                    continue
-
-                if not line:
-                    continue
-
-                # Kiem tra dong chu thich / he thong
-                if line.startswith("#"):
-                    print(line)
-                    continue
-
-                # Kiem tra tieu de CSV (neu ESP32 gui)
-                if line.startswith("session_id,"):
-                    print(f"[HEADER NHAN DUOC] {line}")
-                    continue
-
-                # Parse va luu frame du lieu
-                parse_and_display_frame(line, csv_out)
-
-    except KeyboardInterrupt:
-        print("\n[INTERRUPT] Nguoi dung yeu cau dung (Ctrl+C).")
-    finally:
-        print("[SAFETY] Gui lenh STOP toi ESP32-S3 de ngat toan bo LED...")
+def capture(port,args,config):
+    target=Path(args.output);target.parent.mkdir(parents=True,exist_ok=True)
+    validator=RecordValidator()
+    if target.exists():
+        records,invalid=read_csv(target,2)
+        if invalid: raise ValueError('Existing raw has invalid rows; do not append')
+        with target.open(encoding='utf-8',newline='') as f:
+            reader=csv.reader(f);next(reader)
+            for values in reader: validator.validate(values)
+    token=utc_now().replace(':','').replace('+','_')
+    manifest_path=target.with_name(target.name+f'.{token}.manifest.json')
+    errors=[];count=0;stopped=False;session_started=False;status='FAILED';ack_log=[]
+    wire_path=target.with_suffix(target.suffix+'.wire.bin')
+    with wire_path.open('ab') as wire:
+        client=RequestClient(port,wire,args.ack_timeout)
         try:
-            ser.write(b"STOP\n")
-            ser.flush()
-            time.sleep(0.2)
-        except Exception:
-            pass
-        ser.close()
-        print(f"[CLOSED] Cong {port_name} da dong an toan. Du lieu duoc luu tai {args.output}\n")
-    return 0
+            hello=client.send('HELLO 2')
+            info=dict(part.split('=',1) for part in hello.split() if '=' in part)
+            if info.get('protocol')!='2' or not info.get('fw_version'):
+                raise ProtocolError('HELLO must acknowledge protocol=2 and fw_version')
+            settings={'SESSION':args.session,'BATCH':args.batch,'SAMPLE':args.sample,'SAMPLE_TYPE':args.sample_type,
+                'CUVETTE':args.cuvette,'CONC':args.conc,'PGA_MV':config['hardware']['pga_mv'],
+                'CONFIG_VERSION':config['config_version'],'REPS':args.reps,'INTERVAL':args.interval}
+            for name,value in settings.items():
+                if any(ch in str(value) for ch in ('\n','\r',' ',',')):
+                    raise ValueError(f'Serial setting {name} cannot contain whitespace/comma')
+                command=f'SET {name} {value}';client.send(command);ack_log.append(command)
+            client.send('MODE MEAS');client.send('START');session_started=True
+            new_file=not target.exists() or target.stat().st_size==0
+            with target.open('a',encoding='utf-8',newline='') as output:
+                if new_file: csv.writer(output).writerow(V2_COLUMNS)
+                header_seen=False;last_valid=time.monotonic()
+                while args.continuous or count<args.reps:
+                    if time.monotonic()-last_valid>args.idle_timeout:
+                        raise ProtocolError('No valid frame before idle timeout')
+                    line=client.readline()
+                    if not line or line.startswith('#'): continue
+                    if line.startswith('session_id,'):
+                        if next(csv.reader([line]))!=WIRE_COLUMNS: raise ProtocolError('Firmware header mismatch')
+                        header_seen=True;continue
+                    if not header_seen: raise ProtocolError('Firmware must send exact v2 wire header after START ACK')
+                    received=utc_now()
+                    try:
+                        values=next(csv.reader([line],strict=True))
+                        if len(values)!=len(WIRE_COLUMNS): raise SchemaError('INVALID_RECORD: wire requires exactly 33 columns')
+                        # Verify identity before committing validator order state.
+                        raw=dict(zip(WIRE_COLUMNS,values))
+                        expected={'session_id':args.session,'batch_id':args.batch,'sample_id':args.sample,
+                            'sample_type':args.sample_type,'cuvette_id':args.cuvette,'config_version':config['config_version'],
+                            'pga_mv':str(config['hardware']['pga_mv']),'fw_version':info['fw_version']}
+                        if any(raw[k]!=str(v) for k,v in expected.items()):
+                            raise SchemaError('INVALID_RECORD: frame metadata disagrees with ACKed plan')
+                        validator.validate(values+[received])
+                    except (SchemaError,csv.Error,StopIteration) as exc:
+                        errors.append({'host_received_at_utc':received,'reason':str(exc),'raw_record':line})
+                        continue
+                    # Preserve lexical device fields, including its original timestamp.
+                    output.write(line+','+received+'\n');output.flush()
+                    count+=1;last_valid=time.monotonic()
+            status='COMPLETE'
+        finally:
+            try: client.send('STOP');stopped=True
+            except (ProtocolError,OSError): LOG.error('STOP not acknowledged; firmware shutdown unverified')
+            write_csv(manifest_path.with_suffix('.invalid_records.csv'),errors,
+                ['host_received_at_utc','reason','raw_record'])
+            write_json(manifest_path,{'status':status,'source':'REAL_SERIAL_NOT_VALIDATED','created_at_utc':utc_now(),
+                'sample_type_source':'CLI_PLAN_ACKNOWLEDGED','settings_acknowledged':ack_log,
+                'session_started':session_started,'valid_frames_recorded':count,'invalid_records':len(errors),
+                'stop_acknowledged':stopped,'raw_path':str(target.resolve()),
+                'raw_sha256':sha256(target) if target.exists() else None,'wire_sha256':sha256(wire_path),
+                'config':config,'environment':environment(),**code_identity()})
+    return count
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Thu thap du lieu quang pho NIR tu ESP32-S3 vao file CSV chuan Task T7."
-    )
-    parser.add_argument("--port", "-p", type=str, default=None, help="Cong COM ket noi ESP32-S3 (vd: COM3, /dev/ttyACM0)")
-    parser.add_argument("--baud", "-b", type=int, default=115200, help="Toc do baud Serial (mac dinh: 115200)")
-    parser.add_argument("--output", "-o", type=str, default="data/raw_dataset.csv", help="Duong dan tep CSV luu du lieu")
-    parser.add_argument("--sample", "-s", type=str, default=None, help="Ma mau vat ly (vd: WATER_A, GLUC_100_A)")
-    parser.add_argument("--conc", "-c", type=float, default=None, help="Nong do glucose mg/dL (vd: 0.0, 100.0)")
-    parser.add_argument("--reps", "-r", type=int, default=10, help="So lan lap lai phep do (reps, mac dinh: 10)")
-    parser.add_argument("--interval", "-i", type=int, default=500, help="Khoang cach giua cac frame tinh bang ms (mac dinh: 500)")
-    parser.add_argument("--mode", "-m", type=str, default="MEAS", choices=["MEAS", "DIAG"], help="Che do: MEAS (CSV) hoac DIAG (debug)")
-    parser.add_argument("--start", action="store_true", help="Tu dong phat lenh START sau khi ket noi")
-    parser.add_argument("--list-ports", action="store_true", help="Liet ke cac cong serial va thoat")
-
-    args = parser.parse_args()
-
-    if args.list_ports:
-        list_serial_ports()
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--list-ports',action='store_true');p.add_argument('--port')
+    p.add_argument('--baud',type=int,default=115200);p.add_argument('--output',default='data/real_raw_v2.csv')
+    p.add_argument('--config',default='calibration_config.json')
+    for field in ('session','batch','sample','sample-type','cuvette'): p.add_argument('--'+field)
+    p.add_argument('--conc',type=float);p.add_argument('--reps',type=int,default=30)
+    p.add_argument('--interval',type=int,default=500);p.add_argument('--continuous',action='store_true')
+    p.add_argument('--ack-timeout',type=float,default=3);p.add_argument('--idle-timeout',type=float,default=15)
+    args=p.parse_args(argv);logging.basicConfig(level=logging.INFO,format='%(levelname)s %(message)s')
+    try:
+        import serial
+        import serial.tools.list_ports
+        if args.list_ports:
+            for port in serial.tools.list_ports.comports(): print(port.device,port.description)
+            return 0
+        if not args.port or any(getattr(args,k) is None for k in ('session','batch','sample','sample_type','cuvette','conc')):
+            p.error('Explicit port, session, batch, sample, sample-type, cuvette and conc are required')
+        if args.sample_type not in ('AIR','WATER_BRACKET','STANDARD') or args.reps<1 or args.interval<1 or min(args.ack_timeout,args.idle_timeout)<=0:
+            p.error('Invalid acquisition plan')
+        config=load_config(args.config)
+        with serial.Serial(args.port,args.baud,timeout=0.2,write_timeout=1) as port:
+            capture(port,args,config)
         return 0
+    except ImportError:
+        LOG.error('Install pyserial in the active environment');return 1
+    except (ValueError,OSError,ProtocolError) as exc:
+        LOG.error('%s',exc);return 1
+    except KeyboardInterrupt:
+        LOG.info('Acquisition interrupted; see manifest for STOP acknowledgement');return 130
 
-    return run_logger(args)
 
-
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__=='__main__':
+    raise SystemExit(main())

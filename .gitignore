@@ -1,0 +1,39 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.tox/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Reproducible run outputs, audit evidence and local logs.
+/output/
+*.log
+*.wire.bin
+
+# Publish only the reviewed, synthetic example; keep real captures local.
+/data/*
+!/data/raw_v2.csv
+!/data/raw_v2.truth.csv
+!/data/raw_v2.simulation.json
+
+# Local credentials; a reviewed template may be versioned.
+.env
+.env.*
+!.env.example
+
+# Original, untracked reports: retained locally, not current v2 specifications.
+/Proposal.pdf
+/thuattoan.pdf
+
+# Editor/OS temporary files and local backups.
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

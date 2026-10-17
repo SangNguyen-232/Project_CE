@@ -1,0 +1,51 @@
+{
+  "version": "2.0.0",
+  "frame_reject": [
+    "CONFIG_MISMATCH",
+    "SATURATION",
+    "INVALID_OPTICAL",
+    "WEAK_SIGNAL",
+    "DARK_DRIFT",
+    "DARK_EXCESS",
+    "SENSOR_FAULT",
+    "TEMP_STALE",
+    "TEMP_OUT_OF_RANGE",
+    "AMBIENT_EXCESS",
+    "SPIKE_CH"
+  ],
+  "frame_context": [
+    "FULL_CONTEXT",
+    "INSUFFICIENT_CONTEXT",
+    "NOT_EVALUATED"
+  ],
+  "shadow_warn_only": [
+    "COMMON_MODE_CANDIDATE",
+    "RATIO_ANOMALY_CANDIDATE",
+    "GLOBAL_OUTLIER_CANDIDATE"
+  ],
+  "record_quarantine": [
+    "INVALID_RECORD",
+    "DUPLICATE_ORDER",
+    "CLOCK_INVALID"
+  ],
+  "group_remeasure": [
+    "LOW_N_VALID",
+    "HIGH_REJECT_RATE",
+    "LOW_DETECTION_COVERAGE",
+    "INVALID_RECORDS_IN_GROUP",
+    "UNSTABLE_GROUP",
+    "TREND",
+    "TEMP_TREND"
+  ],
+  "calculation": [
+    "GROUP_REMEASURE",
+    "REFERENCE_MISSING",
+    "REFERENCE_UNSTABLE",
+    "INTERPOLATION_NOT_ENABLED",
+    "A_INVALID"
+  ],
+  "policy": "A single rejected channel rejects the full vector. Shadow candidates never change frame or group action directly. Raw observations are never replaced for inference.",
+  "acquisition_warning": [
+    "ORDER_GAP"
+  ]
+}
