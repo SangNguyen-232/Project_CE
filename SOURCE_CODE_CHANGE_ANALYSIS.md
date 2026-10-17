@@ -1,32 +1,38 @@
-# Phân tích thay đổi source code và tối ưu repository NIR v2
+# Phân tích source NIR: thay đổi từ v1 đến v2, ưu điểm, nhược điểm và hướng dẫn sử dụng
 
-**Ngày đối chiếu:** 17/10/2026. **Phạm vi:** toàn bộ file làm việc, file tracked/untracked/ignored, source/config/schema/test/dependency/tài liệu và output; không thay thuật toán trong lần dọn repository này.
+**Ngày rà soát:** 17/10/2026. **Phạm vi:** source Python, cấu hình, schema, thuật toán, logger, simulator, kiểm thử, tương thích và tổ chức repository. Đây là tài liệu phân tích source và đặc tả kỹ thuật; [README.md](README.md) là tài liệu hướng dẫn clone/chạy/kiểm thử riêng. Bản đề xuất, thiết kế, firmware contract và SAP rời trước đây đã được hợp nhất vào đây. Repository hiện chỉ giữ source/config/schema/test và hai Markdown, không phân phối dữ liệu hoặc kết quả chạy. Các yêu cầu/giải thích còn giá trị đã được chuyển vào đây; các phương án lịch sử chưa triển khai không được mô tả thành chức năng hiện có.
 
-Đây là **tài liệu phân tích tổng hợp duy nhất**, hợp nhất nội dung có giá trị của `THAY_DOI_SOURCE_CODE_V1_V2.md`; file tên cũ đã được thay thế, không giữ hai bản phân tích song song. [Thiết kế](docs/THIET_KE_VA_TRIEN_KHAI.md), [firmware contract](docs/FIRMWARE_CONTRACT.md), [SAP-A](docs/SAP-A.md) và [đề xuất lịch sử](DE_XUAT_TOI_UU_PIPELINE_NIR.md) có mục đích khác và vẫn được giữ.
+**Trạng thái khoa học:** phần mềm v2 đã triển khai và kiểm thử bằng phần mềm/mô phỏng. Cấu hình vẫn PROVISIONAL, hardware UNVERIFIED, noise profile PENDING_REAL_E0_E4. Chưa có firmware MCU hoặc dữ liệu pilot thực trong repository; chưa xác nhận khả năng ước lượng glucose hoặc đo trên người.
 
-**Giới hạn kết luận:** v2 đã triển khai và được kiểm thử bằng phần mềm/mô phỏng; cấu hình vẫn PROVISIONAL, hardware UNVERIFIED, noise profile PENDING_REAL_E0_E4. Không đồng nhất test qua, benchmark đã chạy và validation trên dữ liệu thật.
+Để đọc lần đầu: xem mục 1–2 và bảng so sánh mục 21. Để chạy sau clone: xem [README](README.md); mục 22 giải thích migration và mục 27 giải thích output/config. Để triển khai firmware: xem mục 28. Để hiểu tiêu chí kiểm chứng còn chờ phê duyệt: xem mục 29–30.
+
+- [Cách cài đặt/chạy](#setup)
+- [Hợp đồng đầu ra và cấu hình](#outputs)
+- [Hợp đồng firmware–logger](#firmware-contract)
+- [SAP-A: kế hoạch phân tích](#sap-a)
+- [Kế hoạch E0–E4 và nguồn nghiên cứu](#pilot-plan)
 
 ## 1. Mốc so sánh, trạng thái Git và phương pháp
 
 ### 1.1. Source cũ và source hiện tại
 
-Mốc cũ là commit [`09b0351d8aece8bcabc0575402d59f87d86e3a4f`](https://github.com/SangNguyen-232/Project_CE/tree/09b0351d8aece8bcabc0575402d59f87d86e3a4f), message `first commit`. Đây là commit duy nhất trong lịch sử commit hiện có; local `main`, `origin/main` và `origin/HEAD` đều trỏ tới mốc đó. Chọn mốc này vì bốn file source/config đang sửa và sáu raw/output v1 đã xóa đều được Git theo dõi ở đây; không suy một branch khác là phiên bản cũ.
+Mốc cũ là commit [`09b0351d8aece8bcabc0575402d59f87d86e3a4f`](https://github.com/SangNguyen-232/Project_CE/tree/09b0351d8aece8bcabc0575402d59f87d86e3a4f), message `first commit`. Đây là commit duy nhất trong lịch sử commit hiện có; local main, origin/main và origin/HEAD đều trỏ tới mốc đó. Chọn vì ba script/config v1 và sáu raw/output v1 đều được theo dõi tại đây. Ref remote là thông tin cục bộ tại lần kiểm tra; không fetch hoặc xác nhận GitHub qua mạng trong đợt này.
 
-Git còn có các ref nội bộ `refs/codex/turn-diffs/...` trỏ snapshot tree của ứng dụng. Chúng không phải branch phát hành/commit nền mới; không dùng thay commit trên. Không xóa hoặc sửa các ref này. `origin/main` là thông tin ref cục bộ tại lần kiểm tra; không fetch hoặc xác nhận trạng thái GitHub qua mạng trong đợt này.
+Các ref nội bộ refs/codex/turn-diffs là snapshot của ứng dụng, không được dùng làm branch phát hành hoặc mốc v1 mới và không bị sửa/xóa. Source v1 được tra cứu bằng Git, không kèm ZIP hoặc bản sao source cũ.
 
-**Trạng thái trước và sau công việc:** đang ở `main`, HEAD không đổi, index không có thay đổi staged. Toàn bộ v2 và dọn dẹp trong báo cáo là thay đổi **chưa commit**. Không có commit v2, rename được commit, tag release hay deploy đã xác nhận. `git diff HEAD` chỉ cho thấy các file tracked thay đổi; file mới phải kiểm tra thêm bằng `git ls-files --others --exclude-standard`. Git chưa thể hiện rename của bản phân tích cũ vì file đó vốn untracked.
+**Source hiện tại** là cây làm việc v2, chưa có commit v2. Trước lượt hợp nhất này, người dùng đã stage các thay đổi v2 và sáu Markdown. Lượt này giữ nguyên index; chỉnh tài liệu/code/test và xóa năm Markdown khác chỉ tác động working tree. Vì vậy `git diff --cached` và `git diff` phản ánh hai lớp khác nhau. Index vẫn có phiên bản tài liệu cũ đã stage, cần stage lại các đường dẫn được sửa/xóa trước khi commit; chưa được commit trực tiếp index cũ nếu muốn chỉ giữ một Markdown.
 
 ### 1.2. Bằng chứng và cách đọc báo cáo
 
-Đã đọc ba script v1/config bằng `git show`, đối chiếu source thực trong nir_pipeline, entry points, scripts, schemas, toàn bộ test, cấu hình và dependency v2. Kiểm kê filesystem gồm cả cache/output/giấy tờ gốc; rà caller/import/đường dẫn bằng tìm kiếm toàn cây. Chạy lại v1 trong TemporaryDirectory từ đúng Git blobs và tự hủy sau kiểm chứng; không tạo lại archive source cũ trong repository.
+Đã đối chiếu các script/config v1 bằng git show với entry points, chín module nir_pipeline, ba script công cụ, schemas, config/profile và toàn bộ test v2. Mọi kết luận trước/sau dựa trên source thực và kết quả kiểm chứng; không mặc định v2 tốt hơn ở mọi tiêu chí.
 
-Các mục 2–19 trình bày trạng thái cũ/mới, vấn đề, thành phần thực hiện, ưu/nhược điểm, tác động tương thích và bằng chứng. Khi chưa có đo CPU/RAM, thiết bị thật hoặc benchmark phù hợp, đánh giá ghi rõ chưa xác minh. Cải thiện kiểm soát dữ liệu không tự suy ra cải thiện độ nhạy glucose.
+Các mục 2–19 trình bày trạng thái cũ/mới, lý do, cách thực hiện, ưu/nhược điểm, tác động tương thích và bằng chứng. Những mặt chưa có phép đo như tốc độ/RAM/thiết bị thật được ghi rõ chưa xác minh. Bằng chứng mô phỏng không chứng minh độ nhạy glucose.
 
 ### 1.3. Kiến trúc trước và sau
 
-V1: `generate_fake_data.py` → CSV 24 cột; `serial_logger.py` ghi CSV cùng kiểu nhưng chưa validate đầy đủ; `signal_processing.run_pipeline()` chứa phần lớn xử lý, cố định đường dẫn và xuất CSV/PNG.
+V1: generator → CSV 24 cột; logger ghi cùng định dạng nhưng chưa kiểm đầy đủ; signal_processing.run_pipeline chứa hầu hết xử lý, cố định đường dẫn và xuất CSV/PNG. Đã có GATE, dark correction và cảnh báo giới hạn mô phỏng.
 
-V2: CLI → `schema`/`config` → `core` + `signals` → `references` → `runner`/`provenance`; simulator độc lập có truth; logger dùng giao thức ACK; scripts phục vụ migration/noise/benchmark; tests và schemas hỗ trợ kiểm chứng. Không có service web/database/AI model hoặc firmware MCU được bổ sung.
+V2: CLI → schema/config → core/signals → references → runner/provenance; simulator có truth riêng; logger có ACK; scripts migration/noise/benchmark; schemas và tests. Không có database, web service, model AI hoặc firmware MCU mới trong source.
 
 ## 2. Thay đổi mục tiêu xử lý
 
@@ -325,7 +331,7 @@ Sau ACK START, firmware gửi header wire chính xác. Logger xác minh identity
 
 Mặc định dừng khi đủ N frame hợp lệ đã ghi; continuous là tùy chọn. Có timeout thiếu frame hợp lệ; Ctrl+C hoặc lỗi trong phiên đều cố gửi STOP và ghi trạng thái ACK. Chưa có firmware thật để bảo đảm LED tắt; lỗi kiểm tra file nối tiếp trước bắt đầu phiên không gửi START.
 
-Đây là thay đổi không tương thích giao thức v1; không thể chỉ chạy logger mới với firmware cũ rồi coi là đã tích hợp. Xem [hợp đồng firmware](docs/FIRMWARE_CONTRACT.md).
+Đây là thay đổi không tương thích giao thức v1; không thể chỉ chạy logger mới với firmware cũ rồi coi là đã tích hợp. Xem [hợp đồng firmware tại mục 28](#firmware-contract).
 
 **Cách thực hiện và thành phần:** RequestClient.send()/readline(), capture() và main() thay thế run_logger()/parse_and_display_frame(); chỉ frame parse/identity/clock hợp lệ mới ghi.
 
@@ -333,7 +339,7 @@ Mặc định dừng khi đủ N frame hợp lệ đã ghi; continuous là tùy 
 
 **Ảnh hưởng, tương thích và rủi ro:** CLI bỏ --mode/--start và alias ngắn cũ; START tự gửi sau cấu hình. session/batch/sample/type/cuvette/cổng/nồng độ bắt buộc. capture chưa đối chiếu concentration trong frame với --conc và chưa giới hạn độ dài frame/log; cần sửa riêng.
 
-**Kiểm chứng:** 4 LoggerTests kiểm ACK/STOP, NaN/duplicate, timestamp và header file nối tiếp. ACK timeout, serial disconnect, malformed ACK/header và reset thật chưa được bộ test hiện tại bao phủ đầy đủ.
+**Kiểm chứng:** Bốn LoggerTests kiểm ACK/STOP, NaN/duplicate, timestamp và header file nối tiếp. ACK timeout, serial disconnect, malformed ACK/header và reset thật chưa được bộ test hiện tại bao phủ đầy đủ.
 
 ## 17. Mô phỏng và ground truth
 
@@ -353,7 +359,7 @@ CLI từ chối ghi đè raw và sidecar đã có; output v1 không bị trình 
 
 **Ảnh hưởng, tương thích và rủi ro:** Demo v2 không tái lập bộ 90 raw v1; mặc định N=30, 14 nhóm. So kết quả v1/v2 trên hai bộ mô phỏng khác nhau không phải A/B đánh giá độ chính xác.
 
-**Kiểm chứng:** test_simulation_reproducible_and_truth_separate và lần sinh lại seed 42 trong audit. Đã kiểm tái lập bytes raw/truth, không xác nhận tính thực tế của simulator.
+**Kiểm chứng:** test_simulation_reproducible_and_truth_separate và lần sinh lại seed 42 trong audit. Đã kiểm tái lập bytes raw/truth trước khi dọn; dataset không còn được kèm source, cần sinh lại bằng generator. Không xác nhận tính thực tế của simulator.
 
 ## 18. Benchmark, calibration và migration mới
 
@@ -361,7 +367,7 @@ CLI từ chối ghi đè raw và sidecar đã có; output v1 không bị trình 
 - `scripts/calibrate_noise.py`: thống kê dark/nhóm AIR/WATER_BRACKET, candidate noise model bằng NNLS nếu đủ mức tách biệt; xuất residual và điều kiện. Không tự khóa ngưỡng hay ước lượng đầy đủ refill/session uncertainty.
 - `scripts/benchmark_filters.py`: calibration/validation/heldout seed tách biệt, N=10/20/30 và hai điều kiện noise/correlation. Cùng dữ liệu/mask/support cho P0/P1/P2; báo cả trường hợp không đủ hỗ trợ.
 
-Validation tạo simulation_lock có hash config/code/SAP; heldout từ chối code/config/SAP đã đổi. Báo cáo có frame FPR/recall/precision, chỉ tiêu kênh, bias/RMSE I và A mô phỏng, remeasurement và CI có chú thích. Không tự tune trên heldout; không báo PASS khi SAP vẫn chưa có ngưỡng số được duyệt.
+Validation tạo simulation_lock có hash config/code/phần SAP trong tài liệu này; heldout từ chối code/config/SAP đã đổi. Báo cáo có frame FPR/recall/precision, chỉ tiêu kênh, bias/RMSE I và A mô phỏng, remeasurement và CI có chú thích. Không tự tune trên heldout; không báo PASS khi SAP vẫn chưa có ngưỡng số được duyệt.
 
 Mô phỏng hiện chưa bao phủ tự động mọi khả năng vật lý/không Gaussian; fault drop/duplicate/reset và NaN/Inf còn được kiểm tra bằng unit tests riêng. Không gọi bộ case hiện tại là bao phủ đầy đủ tất cả lỗi thực nghiệm.
 
@@ -387,38 +393,53 @@ Manifest ghi input/config/noise profile/code/output SHA-256, package versions, g
 
 **Ưu điểm, nhược điểm và kết luận:** Hash và môi trường giúp truy lại lần chạy; không ghi đè output cũ. Đổi lại dung lượng output/log và RAM tăng theo số frame; hash không ký số và không thay thế kiểm soát truy cập hay chứng nhận dữ liệu.
 
-**Ảnh hưởng, tương thích và rủi ro:** Không có database, migration SQL, HTTP API, Docker, web app, build firmware hoặc CI/CD trong cây source. Output chứa đường dẫn máy/ID phiên nên được ignore; chỉ ba fixture mô phỏng được publish.
+**Ảnh hưởng, tương thích và rủi ro:** Không có database, migration SQL, HTTP API, Docker, web app, build firmware hoặc CI/CD trong cây source. Mọi dataset/output sinh khi chạy được ignore và không publish; sau clone phải sinh raw bằng generator trước khi xử lý.
 
 **Kiểm chứng:** test_run_immutable_and_cannot_overwrite, test_all_invalid_preserves_quarantine_and_failure_manifest và kiểm hash input/output trong audit. Không có benchmark CPU/RAM hoặc đánh giá an ninh chuyên biệt để khẳng định cải thiện các mặt đó.
 
 ## 20. Kiểm thử, xác minh và giới hạn bằng chứng
 
-### 20.1. Môi trường và kết quả thực chạy
+### 20.1. Kết quả trước hợp nhất tài liệu
 
-Môi trường QA: Python 3.11.7, NumPy 1.26.4, SciPy 1.11.4, Matplotlib 3.9.4, pyserial 3.5. QA v1 sử dụng thêm pandas/scikit-learn đã có trong môi trường; chúng không còn là dependency trực tiếp của v2. `requirements.txt` pin bốn dependency runtime, chưa khóa dependency bắc cầu và chưa có ma trận Python/OS.
+Lần rà soát trước dùng Python 3.11.7, NumPy 1.26.4, SciPy 1.11.4, Matplotlib 3.9.4, pyserial 3.5. 48/48 test v2 đã chạy đạt, cả khi chặn import pandas/sklearn trong tiến trình test. Chặn import không thay thế clean-install; CLI con vẫn dùng môi trường QA đã có thư viện.
 
-Đã thực hiện sau khi dọn repository:
+Đã compile 18 file Python, parse sáu JSON, đối chiếu columns với code và xác nhận 420 typed record demo hợp JSON Schema Draft 2020-12. Seed42/N30 tái tạo raw/truth v2 đúng byte. Demo có 420 valid/0 invalid, 293 KEEP/127 REJECT, 14 nhóm gồm 7 ACCEPTED/7 REMEASURE, 203 frame clean và 5 nhóm STANDARD có A. Các con số mô tả đúng fixture/cấu hình, không phải kết luận thực nghiệm hoặc A/B cùng dữ liệu với v1.
 
-- **48/48 unit test đạt**, chạy bằng `python -m unittest discover -s tests -v`. Chạy thêm cùng 48 test trong tiến trình chặn import pandas/sklearn cũng đạt; không cộng thành 96 test khác nhau. Tiến trình CLI con vẫn dùng môi trường QA có sẵn, nên đây không phải bằng chứng cài đặt sạch hoàn toàn trên máy mới.
-- **18 file Python** compile bằng `ast.parse`/`compile` không tạo pyc; **6 JSON** parse được. `load_config()` xác nhận cấu hình hiện hành; columns.json khớp V1/V2/WIRE trong Python. JSON Schema Draft 2020-12 hợp lệ và **420 typed record** demo đều được validator JSON Schema chấp nhận sau parsing.
-- `--help` của cả ba entry point và ba script công cụ trả exit 0; `serial_logger.py --list-ports` chạy thành công. Không mở cổng hoặc thu frame thật, không coi việc liệt kê cổng là tích hợp thiết bị.
-- Sinh lại seed 42, N=30: bytes raw và truth v2 khớp fixture được giữ. Metadata simulation có thời điểm/môi trường riêng, không đòi mọi metadata byte-identical giữa máy.
-- Demo P0 + `--plots` hoàn tất: 420 valid, 0 invalid, 293 KEEP, 127 REJECT; 14 nhóm, 7 ACCEPTED/7 REMEASURE; 203 frame clean và 5 nhóm STANDARD tính được A. 90 frame KEEP còn lại thuộc nhóm phải đo lại. Không dùng tỷ lệ này như kết quả đo glucose hoặc cải thiện so v1 vì bộ mô phỏng khác nhau.
-- Validation seeds 1000–1002 và heldout 10000–10002, mỗi split 36 ô tổng hợp. Cả hai **PROVISIONAL_SIMULATION_ONLY**; đã kiểm lock config/code/SAP khớp, input/output hashes khớp. Không có kết luận PASS theo SAP hoặc xếp hạng MA/SG/P0 tốt nhất chung.
-- So hash trước/sau đợt dọn: 18 file source/test Python, calibration_config, noise_profile, schemas và ba fixture mô phỏng được giữ nguyên. Chỉ thay dependency và tài liệu/chính sách publish; không sửa thuật toán hoặc thêm test thường trực chỉ để phục vụ dọn file.
-- Kiểm tra tài liệu/repository: sáu Markdown có 37 liên kết file nội bộ tồn tại và không trỏ tới file ignored; sáu khối bash hợp lệ cú pháp; 25 hash trong phụ lục khớp file hiện hành; Git diff --check không có lỗi. Các kiểm tra ignore dương/âm xác nhận output/capture/PDF/credential mẫu bị loại còn source/config/schema/demo được giữ. `pip install --dry-run --no-index -r requirements.txt` thành công với package đã cài; chưa phải cài sạch.
+Baseline v1 từng được thực thi từ Git blobs trong TemporaryDirectory, không giữ source cũ sau chạy: 90 raw →80 clean/10 reject, summary 8 dòng. Ba CSV khớp text/header và số với relative tolerance1e-9, absolute tolerance1e-10. Generator tạo cùng giá trị CSV nhưng bytes khác CRLF/LF, khớp sau chuẩn hóa xuống dòng. Hai PNG được tạo, chưa so pixel với ảnh Git. Chạy v1 cần pandas/scikit-learn có sẵn trong QA; v2 không yêu cầu chúng.
 
-### 20.2. Kiểm chứng lại baseline v1
+Các kết quả trên là ghi nhận lịch sử của lần rà soát trước. Thư mục output/repository_audit_20261017T150726Z/ đã được xóa theo yêu cầu chỉ giữ source; không có log đó trên bản clone và không dùng số liệu lịch sử thay cho kiểm thử source mới.
 
-Tạo TemporaryDirectory từ đúng Git blobs v1, chạy pipeline trên raw đã lưu: 90 raw → 80 clean/10 rejected, summary 8 dòng. Header/text của ba CSV khớp; số được đối chiếu với relative tolerance 1e-9, absolute tolerance 1e-10. Hai PNG v1 được tạo nhưng chưa so pixel với ảnh Git; không báo ảnh giống hoàn toàn.
+### 20.2. Lần hợp nhất trước: đưa SAP vào tài liệu phân tích
 
-Chạy generator v1 tạo 90 record có toàn bộ giá trị CSV giống raw trong commit. **Bytes khác do CRLF/LF**: baseline có 91 dòng CRLF; file sinh trên Linux dùng LF. Sau chuẩn hóa CRLF thành LF thì bytes khớp. Vì vậy tái lập nội dung đạt, raw SHA-256 chưa chuẩn hóa không trùng. Không biến khác biệt xuống dòng thành lỗi thuật toán. Thư mục chứa source v1 tạm đã tự xóa khi kiểm tra kết thúc.
+scripts/benchmark_filters.py trước đây đọc toàn file docs/SAP-A.md để khóa kế hoạch. Sau khi chuyển SAP vào mục 29, hàm sap_sha256() băm nội dung giữa hai marker SAP-A:BEGIN/SAP-A:END; bỏ khoảng trắng hai đầu, đọc UTF-8 với chuẩn hóa newline của Path.read_text. Phần ngoài SAP có thể chỉnh mà không đổi hash SAP, nhưng sửa source/config vẫn thay lock theo code_identity. Thiếu, lặp, đảo marker hoặc SAP rỗng đều bị từ chối; không bỏ qua kiểm SAP khi tài liệu thiếu.
 
-### 20.3. Bằng chứng cục bộ và phạm vi kiểm tra
+run_benchmark tính sap_digest trước chạy mọi split, dùng cùng digest để tạo validation lock và kiểm heldout. Thông báo lỗi mới nêu code/config/SAP. serial_logger chỉ đổi docstring sang mục firmware trong file này; không đổi giao thức hoặc hành vi capture. tests/test_tools.py cập nhật nguồn hash và thêm ba test: hash độc lập prose nhưng đổi khi SAP đổi; từ chối vùng SAP sai; từ chối heldout khi SAP không khớp.
 
-Bằng chứng lần này nằm tại `output/repository_audit_20261017T150726Z/`: inventory trước/sau, unit_tests.log, unit_tests_without_legacy_imports.log, v1_result.json/v1_run.log, verification.json, secret_scan.json, demo manifest, validation/heldout và lock. Đây là output cục bộ bị ignore, không phải file bắt buộc phải có khi clone. Không đặt liên kết Markdown tới output không được publish. Muốn có bằng chứng mới, chạy lại các lệnh ở README và giữ output với source/config/SAP của lần chạy đó.
+**Ưu điểm:** SAP nằm trong tài liệu phân tích nhưng vẫn được khóa riêng, không còn đường dẫn runtime tới Markdown đã xóa. **Đánh đổi:** tài liệu dài hơn, cần dùng mục lục/neo để tra cứu; benchmark phụ thuộc file này và marker phải duy nhất; lock dùng SAP file rời/source cũ không còn hợp lệ. Tạo validation/heldout mới, không sửa báo cáo hoặc lock cũ cho khớp.
 
-Không có pyproject/setup/package build, frontend, firmware build, database, Docker hoặc CI/CD trong cây làm việc để build/deploy tương ứng. Đã kiểm compile và CLI Python; chưa xây wheel, chưa cài sạch offline/online trên máy khác, chưa chạy CI đa nền tảng. Git diff --check và kiểm liên kết Markdown là kiểm tra tài liệu/repository, không thay unit test hoặc validation thực nghiệm.
+### 20.3. Kết quả sau hợp nhất
+
+Đã thực chạy trên source cuối:
+
+- **51/51 test đạt**: 48 test hiện có và ba test SAP mới; không cộng các subtest thành test riêng.
+- Compile 18 file Python, parse sáu JSON, load_config hợp lệ; --help của sáu entry point/công cụ trả exit0.
+- Demo --plots hoàn tất với 420 valid/0 invalid; 293 KEEP/127 REJECT; 7 ACCEPTED/7 REMEASURE; 203 clean; 5 nhóm STANDARD tính được A. Tất cả CSV demo giống byte với output trước hợp nhất, xác nhận P0/đầu ra số không đổi trong điều kiện này.
+- Validation seeds1000–1002 và heldout10000–10002 chạy thành công, mỗi report36 ô, PROVISIONAL_SIMULATION_ONLY. Summary số của cả hai giống kết quả trước hợp nhất; đã kiểm hash code/config/phần SAP của lock mới khớp. Không suy thành đạt nghiệm thu thực nghiệm.
+- Heldout dùng lock cũ băm SAP file rời bị từ chối trước tạo thư mục output. Các test xác nhận prose ngoài SAP không đổi hash, sửa SAP đổi hash và marker thiếu/lặp/đảo/rỗng bị chặn.
+- So hash trước/sau: chỉ tài liệu này, benchmark_filters.py, tests/test_tools.py và docstring serial_logger.py đổi; năm Markdown khác bị xóa. Core P0, schema/config/profile, simulator, fixtures và các source còn lại giữ nguyên. HEAD và toàn bộ bản ghi index giữ nguyên.
+- git diff --check của thay đổi working tree mới không có lỗi. git diff --cached --check của index được stage từ trước có cảnh báo hai dấu cách cuối dòng Markdown cũ và CRLF của hai CSV fixture; index được giữ nguyên nên không tự sửa raw hoặc staging để che cảnh báo. Cần stage lại phần hợp nhất trước commit; không báo cached diff đã sạch.
+
+Các log/manifest/lock của lần hợp nhất ở output/single_document_20261017T155639Z/ đã được xóa trong lần dọn kết quả tiếp theo. Các số đếm phía trên là ghi nhận lần chạy, không hàm ý repo hiện kèm output. Khi clone, thực hiện README để tạo dữ liệu và kết quả mới; không khôi phục/sửa lock cũ để dùng thay validation mới.
+
+Không có package/firmware/frontend/database/Docker build hoặc CI/CD để kiểm tương ứng. Chỉ kiểm compile/CLI/test Python và benchmark mô phỏng; chưa xác minh cài sạch trên OS khác hoặc thiết bị thật.
+
+### 20.4. Kiểm chứng sau dọn sạch kết quả và thêm README
+
+Lần này không đổi Python/config/schema/test; chỉ xóa output/dataset/PDF theo yêu cầu, sửa .gitignore và hai tài liệu. Kiểm thử được tiến hành trong bản sao source sạch bên ngoài repository, bắt đầu không có data/output, dùng venv Python3.11.7 mới không bật system-site-packages. Cài mới bốn dependency pin từ PyPI và các dependency bắc cầu thành công; pip check đạt; không có pandas/scikit-learn. Đây là bằng chứng cài sạch trên môi trường Linux này, chưa phải ma trận OS/Python đầy đủ.
+
+51/51 test chạy đạt trước khi sinh dữ liệu. Sau đó generator seed42/N30, validate, pipeline --plots, seed43, công cụ noise và migration có metadata đầy đủ đều chạy thành công. Raw/truth sinh lại khớp SHA-256 bộ demo đã xóa; P0 cho420 valid, 0 invalid, 293 KEEP, 127 REJECT, 7 ACCEPTED/7 REMEASURE, 203 clean, 5 STANDARD có A. Input bất biến, output hashes khớp manifest. Guard ghi đè raw/output được kiểm tra đúng. Calibration seeds0–2, validation1000–1002, heldout10000–10002 đều có36 ô và PROVISIONAL_SIMULATION_ONLY; đã đối chiếu lock SAP/config/code.
+
+Không clone GitHub trong bước QA vì README giả định toàn bộ source cuối đã được push; dùng bản sao sạch để kiểm tra không phụ thuộc artifact cũ. Không thu Serial thật, không kiểm Windows/macOS hoặc kết luận nghiệm thu glucose. Các log/kết quả QA mới chỉ ở thư mục tạm ngoài dự án; working tree bàn giao vẫn27 file, không data/output/cache/PDF. HEAD và index được giữ nguyên; cần cập nhật staging trước commit để dataset/Markdown cũ đã stage không còn trong cây publish.
 
 ## 21. Bảng so sánh trước và sau
 
@@ -428,10 +449,10 @@ Không có pyproject/setup/package build, frontend, firmware build, database, Do
 | Kiến trúc | Ba script; pipeline dài, đường dẫn cố định, I/O khi import | CLI và 9 module nir_pipeline, 3 script công cụ, schemas và tests | Phân trách nhiệm/kiểm thử tốt hơn; tăng số hợp đồng và module cần bảo trì |
 | Hiệu suất | pandas/groupby/iterrows, xử lý trong RAM | List/dict/NumPy, Theil–Sen, bảng/manifest; vẫn nạp và giữ dữ liệu trong RAM | **Chưa xác minh nhanh hơn hoặc ít RAM hơn**; Theil–Sen tạo độ dốc cặp có thể tốn O(n²) trong nhóm lớn; thiết kế hiện nhắm N nhỏ |
 | Bảo mật | Không có secret management hoặc auth; parser lỏng và ghi trước kiểm tra kiểu | Parser số hữu hạn, exact header, config fail-closed; ignore capture/log/credential phổ biến | Tăng kiểm tra đầu vào và giảm publish nhầm; không thêm mã hóa/auth/chữ ký, chưa security audit chuyên biệt |
-| Độ ổn định | Clock/append/header chưa chặt; TREND chỉ in; output cố định | Clock/boot/ACK, quarantine, quyết định đo lại, output mới/rỗng, raw giữ nguyên | 48 test đạt trên phần mềm; timeout/STOP/reset thiết bị thật chưa xác minh |
+| Độ ổn định | Clock/append/header chưa chặt; TREND chỉ in; output cố định | Clock/boot/ACK, quarantine, quyết định đo lại, output mới/rỗng, raw giữ nguyên | 51 test đạt trên phần mềm; timeout/STOP/reset thiết bị thật chưa xác minh |
 | Khả năng bảo trì | Config có key chưa nối, không có test/dependency manifest trong commit nền | Config validator, test, pin dependency, schema/QC version, tài liệu phân vai | Dễ truy xuất và kiểm hồi quy hơn; khai báo schema/config còn lặp giữa JSON/Python, cần giữ test đồng bộ |
 | Khả năng mở rộng | Logic ghép trong script | Module tách và CLI có đường dẫn; công cụ riêng | Thuận lợi thêm chức năng nhưng không phải streaming; hằng CHANNELS/schema và logic vector hiện cố định ba kênh, mở bước sóng cần sửa đồng bộ |
-| Khả năng triển khai | Script nguồn không kèm requirements/CI trong commit nền | requirements pin, README lệnh chạy, CLI + giao thức v2 | Có thể chạy lại trong môi trường QA đã kiểm; chưa xác minh cài sạch/CI/firmware v2 trên thiết bị, breaking change với firmware cũ |
+| Khả năng triển khai | Script nguồn không kèm requirements/CI trong commit nền | requirements pin, hướng dẫn mục 27, CLI + giao thức v2 | Có thể chạy lại trong môi trường QA đã kiểm; chưa xác minh cài sạch/CI/firmware v2 trên thiết bị, breaking change với firmware cũ |
 
 ## 22. Tái tạo quá trình nâng cấp và chuyển dữ liệu
 
@@ -461,7 +482,7 @@ Không dùng `git diff HEAD` để kết luận không có file mới. Sau khi n
 5. Thêm references.compute_absorbance theo WATER_BRACKET/time/MATCH_KEYS; không dùng global I0/clip. Ghi A và uncertainty ở cấp nhóm.
 6. Tách runner/provenance, CLI, logging và output mới/rỗng; bỏ các bước hồi quy/feature v1 không còn thuộc P0. Thêm simulator truth tách riêng và scripts migration/noise/benchmark như cây source hiện tại.
 7. Thay logger bằng RequestClient/capture và cập nhật firmware theo contract v2; kiểm mock trước, sau đó kiểm thiết bị thật. Không tuyên bố hoàn thành bước firmware chỉ vì Python test qua.
-8. Cài bốn dependency từ requirements, chạy unit test/demo/validation rồi heldout với lock như README. Trước final validation thật: E0–E4, review candidate profile, khóa ngưỡng và SAP; thay phiên bản nếu sửa sau mở test.
+8. Cài bốn dependency từ requirements, chạy unit test/demo/validation rồi heldout với lock ở mục 27. Trước final validation thật: E0–E4, review candidate profile, khóa ngưỡng và SAP; thay phiên bản nếu sửa sau mở test.
 
 Đây là mô tả cách triển khai lại dựa trên source cuối; không phải lịch sử commit từng bước vì các bước v2 chưa được commit riêng. Không có database/schema SQL hoặc migration DB. Migration ở đây chỉ chuyển CSV metadata, không tự sinh thông tin thiết bị đã mất.
 
@@ -498,71 +519,50 @@ mapping.json là object có key `"2"`, `"3"`, ... theo **số dòng CSV nguồn*
 
 Thay mọi giá trị minh họa bằng metadata thực và cung cấp đủ entry cho mọi dòng hợp lệ. Không suy sample_type từ concentration, không bịa dev_ts_ms/boot/PGA hoặc giờ host. Nếu không có metadata, không thể chuyển dataset đó thành phép đo v2 có clock đáng tin. migrate từ chối output đã tồn tại, mapping thiếu/thừa key hoặc input v1 có dòng invalid; viết `.migration.json` ghi hash source/mapping/output. Giá trị số v1 được chuyển qua typed representation, không cam kết giữ lexical formatting gốc.
 
-## 23. Kiểm kê và quyết định dọn repository
+## 23. Repository chỉ phân phối source và hướng dẫn
 
-### 23.1. Những việc thực hiện trong lượt này
+### 23.1. Nội dung giữ lại
 
-- Hợp nhất bản phân tích untracked tên cũ thành **SOURCE_CODE_CHANGE_ANALYSIS.md**; nội dung cũ đã được đối chiếu, bổ sung API/test/đánh đổi và chỉnh theo source, không giữ hai tài liệu phân tích trùng mục đích.
-- Rút README thành điểm vào cài/chạy/tra cứu. Sửa mô tả QC trong thiết kế: chỉ CV có ngưỡng phân tán độc lập; thêm hợp đồng output và phân vai tài liệu. Thêm nhãn lịch sử cho đề xuất gốc, giữ nội dung yêu cầu/E0–E4 để truy nguyên.
-- Bỏ pandas khỏi requirements vì không có import pandas/sklearn trong 18 file Python v2; 48 test có import guard vẫn đạt. Giữ NumPy/SciPy/Matplotlib/pyserial đúng phiên bản đã kiểm. Không sửa provenance chỉ để bỏ việc ghi phiên bản pandas có sẵn.
-- Mở rộng .gitignore cho output/cache/venv/build artifact/log/data chưa duyệt/credential phổ biến/PDF gốc. Giữ ba fixture demo có vai trò rõ ràng bằng exception cụ thể; không ignore rộng mọi JSON/CSV/PDF của dự án.
-- Chuyển `docs/source_comparison_manifest.json`, `docs/validation_results.json`, `docs/validation_tests.log` vào thư mục audit cục bộ nêu ở mục 20.3. Đây là bằng chứng sinh từ source/lần chạy, không được module/test nào đọc; không xóa nội dung hoặc sửa chúng để giả làm bằng chứng mới. Bằng chứng lần này ghi riêng.
-- Xóa **18 file pyc** trong bốn thư mục __pycache__ đã xác nhận chỉ chứa bytecode. Chúng không phải source hoặc dữ liệu nghiên cứu và có thể tạo lại. Không xóa `.git`, venv ngoài repo, dữ liệu ngoài workspace, thay đổi nguồn người dùng hoặc file cấu hình quan trọng.
+Giữ 18 file Python (entry points, chín module, ba công cụ, ba file test), calibration_config.json, noise_profile.json, ba schema/QC registry, requirements.txt, .gitignore, SOURCE_CODE_CHANGE_ANALYSIS.md và README.md. Config/profile/schema là đầu vào/đặc tả cần thiết, không phải kết quả chạy để xóa. noise_profile vẫn là bản giả định PENDING_REAL_E0_E4, không tự được coi là empirical profile.
 
-Sáu raw/output v1 dưới đây **đã ở trạng thái D trước lượt này** theo yêu cầu dọn v1 trước đó; tiếp tục giữ deletion, không nhận đó là xóa mới trong lượt này:
+Không có database, node_modules, Docker volume hoặc firmware build để dọn. Không đổi thuật toán, config, schema hoặc test trong lượt xóa kết quả này. SAP vẫn ở mục29 và nội dung trong vùng được băm giữ nguyên.
 
-- `data/raw_dataset.csv`
-- `output/clean_dataset.csv`
-- `output/rejected_log.csv`
-- `output/sample_summary.csv`
-- `output/overlay_before_after.png`
-- `output/pipeline_dashboard.png`
+### 23.2. Những file đã xóa
 
-Chúng còn trong baseline Git, đã kiểm lại pipeline như mục 20.2. Không khôi phục ZIP v1, check_legacy.py hoặc requirements-legacy.txt đã loại trước đó.
+Đã xóa toàn bộ output/ gồm CSV/PNG/report/manifest/lock/log và các báo cáo audit sinh trong những lần chạy trước. Ba dataset từng giữ làm ví dụ (data/raw_v2.csv, data/raw_v2.truth.csv, data/raw_v2.simulation.json) cũng được xóa; không giữ fixture ngoại vi bắt buộc cho test. Dữ liệu tạm của test được tạo từ mã Python.
 
-### 23.2. Phân loại A/B/C và ảnh hưởng
+Người dùng xác nhận xóa cả Proposal.pdf và thuattoan.pdf; hai PDF gốc đã bị xóa, không còn được mô tả là giữ cục bộ. Tổng lần dọn: **92 file dữ liệu/kết quả sinh khi chạy và 2 PDF gốc**, 4.882.408 byte. Không tạo bản sao source/PDF/dataset vào thư mục khác trong repository.
 
-**A — giữ để phát triển/chạy/kiểm thử/bảo trì:** toàn bộ 18 file Python, hai config/profile, ba schema/QC registry, requirements, .gitignore, sáu Markdown có vai trò khác nhau và ba file demo gồm raw/truth/metadata. Hai CSV demo là đầu vào/bằng chứng mô phỏng được xét duyệt, được giữ dù có thể sinh lại để CLI mặc định/README dùng ngay và người đọc biết nguồn giả định.
+Raw/output v1 đã bị xóa từ lượt dọn trước (data/raw_dataset.csv và năm file output v1); chúng còn trong Git baseline. Không tạo lại ZIP v1, check_legacy hoặc requirements legacy. Năm Markdown rời cũ đã xóa ở lượt hợp nhất trước; lượt này thêm README theo yêu cầu hướng dẫn riêng, nên working tree có đúng hai Markdown.
 
-**B — cần quyết định nội dung/publish, chưa xóa:** `Proposal.pdf` và `thuattoan.pdf` chưa tracked ở commit nền và chưa có bản thay thế đầy đủ được xác minh. Đã kiểm metadata/text: chúng là tài liệu gốc có nội dung lịch sử; một tài liệu có thông tin nhận diện cá nhân ở trang đầu. Không chép thông tin đó vào báo cáo. Giữ nguyên bytes cục bộ và ignore khỏi push mặc định. Muốn xóa vĩnh viễn hoặc công bố lại cần xác nhận của chủ dự án và rà soát bản dành cho công bố; lượt này không cần chặn công việc vì không xóa/publish chúng.
+### 23.3. Ignore, Git và tái tạo kết quả
 
-Đề xuất gốc cũng được đánh giá B vì có phương án trước triển khai và tên tài liệu không còn trong cây. Quyết định **giữ với nhãn lịch sử** do vẫn chứa thiết kế E0–E4/lý do kỹ thuật chưa bị thay thế đầy đủ. Giữ SAP riêng vì benchmark đọc và băm đúng `docs/SAP-A.md`; không di chuyển, sửa hoặc hợp nhất file này trong lượt dọn.
+.gitignore bỏ toàn bộ /data/ và /output/, cache/venv/build/dist, log/wire, credential phổ biến và PDF. Không còn ba exception để publish raw/truth/metadata demo. Sau một bản clone source sạch, chạy generator theo README trước pipeline; benchmark tự sinh dữ liệu trong RAM, không cần dataset ngoài.
 
-**C — không đưa vào GitHub mặc định:** output/PNG/CSV/report/manifest/lock/log tái tạo, cache pyc, venv/build/dist, wire logs, mọi capture ngoài bộ demo, credential kiểu .env và PDF gốc nêu trên. Ngoại trừ pyc, dữ liệu/output đang có chỉ được ignore/di chuyển cục bộ; không xóa mù quáng vì chúng có thể chứa bằng chứng hoặc dữ liệu người dùng. Ignore là chính sách publish, không phải sao lưu: raw thật cần nơi lưu nghiên cứu độc lập.
+Ignore không bỏ file đã tracked/staged khỏi index. Index ban đầu chứa raw_demo và Markdown cũ nên cần cập nhật các thay đổi/xóa trước commit; không được commit index cũ rồi nghĩ file đã bị loại khỏi GitHub chỉ vì xóa working tree. Lượt này không stage, commit, push, reset hoặc sửa lịch sử/ref Git. README giả định chủ dự án đã commit/push đúng cây source cuối, không xác nhận remote hiện đã có v2.
 
-**Kiểm dependency trước quyết định:** imports và tests không đọc ba báo cáo docs đã chuyển; chỉ tài liệu phân tích cũ liên kết tới chúng và liên kết đó đã được thay bằng giải thích bằng chứng cục bộ. README trỏ tên phân tích mới. Source benchmark vẫn trỏ SAP-A hiện hữu; CLI mặc định vẫn tìm được data/raw_v2.csv. Không xóa lockfile hay migration; không có lockfile package/DB được phát hiện để xóa.
+Các kiểm thử xác minh lượt này chạy trong bản sao sạch ngoài repository để không để lại data/output/log mới trong dự án. Kết quả thực nghiệm tương lai cần nơi lưu/sao lưu riêng; source Git không thay cho kho dữ liệu nghiên cứu.
 
-### 23.3. Giới hạn .gitignore và kiểm tra thông tin nhạy cảm
-
-Gitignore chỉ ngăn add mặc định file chưa tracked. Nó không bỏ một secret đã commit khỏi lịch sử và không chống `git add -f`, staging nhầm hoặc sao chép ra ngoài. Sáu tracked deletion cũ vẫn hiện trong Git dù đường dẫn nằm dưới output/data ignored; chưa stage hoặc chạy git rm --cached trong lượt này.
-
-Đã quét pattern khóa riêng, access key phổ biến, token GitHub/OpenAI, URL có user:password và phép gán credential trong file làm việc, cùng các blob có thể truy cập từ refs hiện có. Không thấy chuỗi khớp hoặc credential nhúng trong remote URL. Không in giá trị nghi ngờ vào log/báo cáo. Kết quả không chứng minh repository hoàn toàn không có secret hoặc dữ liệu cá nhân; PDF được xét thêm bằng text thay vì chỉ byte pattern. Không thay lịch sử Git vì chưa phát hiện secret đã commit cần xử lý.
-
-Nếu xuất hiện secret thật trong lần rà soát sau: thu hồi/rotate trước, đánh giá commit/ref chứa nó và lập kế hoạch xử lý lịch sử được chủ dự án cho phép; thêm ignore đơn lẻ không đủ. Hiện không có hành động rotate/rewrite nào đã thực hiện.
-
-### 23.4. Cấu trúc dự kiến đưa vào commit
+### 23.4. Cấu trúc source được bàn giao
 
 ```text
 .
+├── README.md                       # clone/cài/chạy/kiểm thử sau clone
+├── SOURCE_CODE_CHANGE_ANALYSIS.md  # so sánh source, đặc tả, firmware, SAP
 ├── .gitignore
-├── README.md
-├── SOURCE_CODE_CHANGE_ANALYSIS.md
-├── DE_XUAT_TOI_UU_PIPELINE_NIR.md
 ├── requirements.txt
 ├── calibration_config.json
 ├── noise_profile.json
 ├── signal_processing.py
 ├── serial_logger.py
 ├── generate_fake_data.py
-├── nir_pipeline/       # 9 module Python
-├── scripts/            # migration, noise characterization, benchmark
-├── schemas/            # columns, typed record schema, QC registry
-├── tests/              # 3 file, 48 test methods
-├── docs/               # thiết kế, firmware contract, SAP-A
-└── data/               # chỉ raw_v2.csv + truth.csv + simulation.json
+├── nir_pipeline/
+├── scripts/
+├── schemas/
+└── tests/
 ```
 
-Output và hai PDF vẫn tồn tại cục bộ nhưng không thuộc cấu trúc publish trên. Danh sách chi tiết và trạng thái Git nằm ở phụ lục cuối; không suy file untracked đã được lưu an toàn trên GitHub.
+Không có data/, output/, PDF hoặc cache ở thời điểm bàn giao working tree sạch. .git/index vẫn giữ nguyên để chủ dự án kiểm soát staging, vì vậy chỉ kết luận cấu trúc filesystem hiện hành, không xóa file trong lịch sử Git.
 
 ## 24. Vấn đề còn tồn tại và kiểm thử tiếp theo
 
@@ -579,61 +579,53 @@ Các vấn đề dưới đây được xác định từ code hoặc tái hiệ
 
 Kiểm thử ưu tiên: mock concentration/metadata mismatch, ACK malformed/timeout/disconnect/header/reset; per-channel A metrics và seed overlap; noise groups tái xuất hiện/đổi gain/cadence/lỗi raw; tiếp theo hardware-in-the-loop/E0–E4 và validation độc lập theo SAP đã duyệt. Chưa có tiêu chí số được người hướng dẫn phê duyệt để báo nghiệm thu.
 
-## 25. Đánh giá tổng thể và trạng thái bàn giao
+## 25. Đánh giá tổng thể và khuyến nghị sử dụng
 
-V2 có giá trị rõ nhất ở kiểm tra đầu vào, phân mức frame/nhóm/phép tính, bảo toàn quan sát gốc và truy xuất bằng hash. Sự cải thiện này được source/test xác nhận; nó không làm tín hiệu ba bước sóng tự trở nên nhạy với glucose. Việc bỏ dự đoán/LOD/NDI và tắt bù nhiệt là thu hẹp phạm vi có chủ đích, có chi phí chuyển đổi consumer v1. Hampel/P0/I0 bracket là thiết kế tham chiếu phù hợp để tiếp tục nghiên cứu chất lượng phép đo, chưa được chứng minh là thuật toán tối ưu thực nghiệm.
+Nên dùng v2 làm nền nghiên cứu/phát triển: kiểm đầu vào, phân biệt lỗi frame/nhóm/phép tính, mean raw hợp lệ và truy xuất hash là cải tiến có bằng chứng source/test. V1 giữ vai trò tham chiếu trong Git; không cần sao chép source cũ trở lại. V2 chưa chứng minh đo glucose chính xác hơn, chạy nhanh hơn hoặc phù hợp mọi noise profile.
 
-Repository đã được phân loại để chuẩn bị commit: source/config/schema/test giữ nguyên, tài liệu hiện hành rõ vai trò, output và dữ liệu chưa duyệt không nằm trong add mặc định, chỉ một bản phân tích tổng hợp. Chưa có file B bị xóa hoặc tự công bố; hai PDF chờ quyết định nếu muốn xóa/công bố lại. **Chưa commit, stage, push hoặc deploy; HEAD/index không đổi.** Sẵn sàng để người dùng review và commit như bản phần mềm nghiên cứu PROVISIONAL, chưa sẵn sàng coi là hệ đo glucose đã được nghiệm thu. Trước push phải xem staging diff và bảo đảm đủ file untracked cần thiết được add; file ignored cục bộ sẽ không có trên clone mới.
+Các đánh đổi chính: mất tương thích schema/config/firmware v1; giảm chức năng R²/LOD/NDI/AI-check cũ; thêm công đo trắng; loại cả vector khi một kênh lỗi; tốn dữ liệu/output và có RAM tăng theo phiên. Hampel/P0/bracket là thiết kế tham chiếu cần hiệu chuẩn và validation, không phải kết luận tối ưu thực nghiệm.
 
-Sau thay source/config/SAP: cập nhật tài liệu nếu hành vi đổi, chạy lại test/validation, tạo lock mới rồi heldout đúng version; không sửa manifest cũ cho khớp source mới. Khi có commit v2, cập nhật mốc source hiện tại bằng SHA thật, không dùng HEAD v1 để đại diện code đang sửa.
+V2 giữ P0 và các giới hạn ở mục24. Lần hợp nhất trước chỉ đổi nguồn SAP/tham chiếu/test liên quan; lần dọn kết quả hiện tại chỉ sửa chính sách ignore và tài liệu, không đổi Python/config/schema/test. Tham số vẫn PROVISIONAL; trước thu thật phải đồng bộ firmware và xử lý lỗi metadata/đánh giá được ghi nhận. Chưa commit/push/deploy; index ban đầu được giữ nguyên và phải cập nhật trước commit. Hướng dẫn chạy tái tạo từ source nằm trong README, không dựa vào output cũ.
 
-## 26. Phụ lục: từng file giữ lại và dấu vết source
+## 26. Phụ lục: danh mục source và hash
 
-Phạm vi publish dự kiến có **34 file hiện hữu**: 4 file tracked đã sửa và 30 file mới untracked; sáu file tracked v1 ở trạng thái xóa không nằm trong danh sách hiện hữu. Ký hiệu M = khác baseline tracked, A = mới so với baseline nhưng **chưa được add/commit**. Không có rename đã được Git commit xác nhận.
+Working tree sau dọn có **27 file**, gồm18 Python, hai config/profile, ba schema/QC registry, requirements, .gitignore và hai Markdown. Không có dataset hoặc output được kèm. Trạng thái XY chỉ mô tả index/working tree tại lần rà soát, không có nghĩa v2 đã commit/push; README giả định người dùng đã hoàn tất bước đó trước khi clone.
 
-| File | Trạng thái so baseline | Mục đích giữ |
+| File | Trạng thái XY | Mục đích giữ |
 |---|---|---|
-| `.gitignore` | A (untracked) | Phạm vi publish/cache/capture/credential/PDF cục bộ |
-| `DE_XUAT_TOI_UU_PIPELINE_NIR.md` | A (untracked) | Yêu cầu lịch sử, lý do thiết kế và E0–E4 |
-| `README.md` | A (untracked) | Cài đặt, CLI và điểm vào tài liệu |
-| `SOURCE_CODE_CHANGE_ANALYSIS.md` | A (untracked) | Bản phân tích tổng hợp hiện tại, thay tên cũ |
-| `calibration_config.json` | M | Cấu hình v2 PROVISIONAL, runner/logger dùng trực tiếp |
-| `data/raw_v2.csv` | A (untracked) | Fixture raw mô phỏng 420 record; input CLI mặc định |
-| `data/raw_v2.simulation.json` | A (untracked) | Seed/config/raw hash/giả định của fixture |
-| `data/raw_v2.truth.csv` | A (untracked) | Truth độc lập cho fixture, không đưa detector |
-| `docs/FIRMWARE_CONTRACT.md` | A (untracked) | Giao thức wire/ACK/STOP để triển khai MCU |
-| `docs/SAP-A.md` | A (untracked) | Kế hoạch kiểm chứng; benchmark đọc và băm file |
-| `docs/THIET_KE_VA_TRIEN_KHAI.md` | A (untracked) | Đặc tả thuật toán/schema/output hiện hành |
-| `generate_fake_data.py` | M | CLI simulator và sidecar, không ghi đè |
-| `nir_pipeline/__init__.py` | A (untracked) | Version package |
-| `nir_pipeline/config.py` | A (untracked) | Shape/range config validator |
-| `nir_pipeline/core.py` | A (untracked) | Physical gate, detector, QC/statistics nhóm |
-| `nir_pipeline/provenance.py` | A (untracked) | Hash, CSV/JSON, môi trường, thời gian |
-| `nir_pipeline/references.py` | A (untracked) | Water bracket, I0, A, uncertainty |
-| `nir_pipeline/runner.py` | A (untracked) | Orchestration/output/manifest/plot |
-| `nir_pipeline/schema.py` | A (untracked) | CSV parser, RecordValidator, quarantine |
-| `nir_pipeline/signals.py` | A (untracked) | Phân đoạn, Hampel, Theil–Sen, lag1, comparators |
-| `nir_pipeline/simulation.py` | A (untracked) | Simulator và truth, 12 kịch bản |
-| `noise_profile.json` | A (untracked) | Profile giả định được runner băm/kiểm trạng thái |
-| `requirements.txt` | A (untracked) | Bốn dependency runtime pin phiên bản |
-| `schemas/columns.json` | A (untracked) | Khai báo thứ tự v1/v2/wire |
-| `schemas/qc_registry.json` | A (untracked) | Danh mục/version và chính sách cờ QC |
-| `schemas/raw_v2.schema.json` | A (untracked) | Schema JSON của typed record v2 |
-| `scripts/benchmark_filters.py` | A (untracked) | Simulation paired validation/heldout và lock |
-| `scripts/calibrate_noise.py` | A (untracked) | Noise characterization/candidate NNLS |
-| `scripts/migrate_v1.py` | A (untracked) | Migration CSV với mapping metadata theo dòng |
-| `serial_logger.py` | M | CLI, RequestClient, capture ACK/raw/wire |
-| `signal_processing.py` | M | CLI xử lý/validate-only |
-| `tests/test_logger.py` | A (untracked) | 4 test mock ACK/capture/STOP/append |
-| `tests/test_pipeline.py` | A (untracked) | 35 test schema/config/gate/algorithm/reference/integration |
-| `tests/test_tools.py` | A (untracked) | 9 test migration/noise/lock/runner |
+| `.gitignore` | `AM` | Phạm vi publish/cache/capture/credential/PDF cục bộ |
+| `README.md` | `AM` | Hướng dẫn clone, môi trường, sinh dữ liệu, chạy và kiểm thử source sạch |
+| `SOURCE_CODE_CHANGE_ANALYSIS.md` | `AM` | Phân tích source và đặc tả hiện hành, firmware/SAP/E0–E4 |
+| `calibration_config.json` | `M ` | Cấu hình v2 PROVISIONAL, runner/logger dùng trực tiếp |
+| `generate_fake_data.py` | `M ` | CLI simulator và sidecar, không ghi đè |
+| `nir_pipeline/__init__.py` | `A ` | Version package |
+| `nir_pipeline/config.py` | `A ` | Shape/range config validator |
+| `nir_pipeline/core.py` | `A ` | Physical gate, detector, QC/statistics nhóm |
+| `nir_pipeline/provenance.py` | `A ` | Hash, CSV/JSON, môi trường, thời gian |
+| `nir_pipeline/references.py` | `A ` | Water bracket, I0, A, uncertainty |
+| `nir_pipeline/runner.py` | `A ` | Orchestration/output/manifest/plot |
+| `nir_pipeline/schema.py` | `A ` | CSV parser, RecordValidator, quarantine |
+| `nir_pipeline/signals.py` | `A ` | Phân đoạn, Hampel, Theil–Sen, lag1, comparators |
+| `nir_pipeline/simulation.py` | `A ` | Simulator và truth, 12 kịch bản |
+| `noise_profile.json` | `A ` | Profile giả định được runner băm/kiểm trạng thái |
+| `requirements.txt` | `A ` | Bốn dependency runtime pin phiên bản |
+| `schemas/columns.json` | `A ` | Khai báo thứ tự v1/v2/wire |
+| `schemas/qc_registry.json` | `A ` | Danh mục/version và chính sách cờ QC |
+| `schemas/raw_v2.schema.json` | `A ` | Schema JSON của typed record v2 |
+| `scripts/benchmark_filters.py` | `AM` | Paired benchmark, băm phần SAP trong tài liệu này, validation/heldout lock |
+| `scripts/calibrate_noise.py` | `A ` | Noise characterization/candidate NNLS |
+| `scripts/migrate_v1.py` | `A ` | Migration CSV với mapping metadata theo dòng |
+| `serial_logger.py` | `MM` | CLI, RequestClient, capture ACK/raw/wire |
+| `signal_processing.py` | `M ` | CLI xử lý/validate-only |
+| `tests/test_logger.py` | `A ` | 4 test mock ACK/capture/STOP/append |
+| `tests/test_pipeline.py` | `A ` | 35 test schema/config/gate/algorithm/reference/integration |
+| `tests/test_tools.py` | `AM` | 12 test migration/noise/runner/lock và vùng SAP |
 
-Các SHA-256 sau băm nội dung source hiện hành, độc lập với HEAD v1. Không băm chính báo cáo vào chính nó. Khi source được sửa tiếp, bảng này chỉ còn mô tả snapshot của lần audit này.
+Hash dưới đây nhận diện source/config/schema/test hiện hành; không băm toàn bộ báo cáo vào chính nó. Code và SAP không đổi do xóa dataset/output.
 
 | File | SHA-256 hiện hành |
 |---|---|
 | `calibration_config.json` | `13762ffa4f0c8cec150f4f27ca4705b1ee62edb77a6b0d85f7fead0d99cf8304` |
-| `docs/SAP-A.md` | `0b24a1d5174596187c97c10c1495eb94a7dc7dbed8c8fa0b0ebf3800d53ada3a` |
 | `generate_fake_data.py` | `21c8869b88debd7c39e71a20383b580e597afaf5cd8fb57aaaa4cebf742fc89c` |
 | `nir_pipeline/__init__.py` | `bc3729d08bef6e3ebea9c4704a3553be88e325ba9b6e10cc569f022ad2f3aa53` |
 | `nir_pipeline/config.py` | `47223e624e16ef7f0af427cc05052877f465a34290f0b906a41e9a3cb7da0d57` |
@@ -649,11 +641,190 @@ Các SHA-256 sau băm nội dung source hiện hành, độc lập với HEAD v1
 | `schemas/columns.json` | `fa2c539d773b5bde2c59be80b418423bb3a88404f84304b2afd3218293fcc9f4` |
 | `schemas/qc_registry.json` | `6bfe83584d611c9d8f97257cf86bb145b8a030546b1107e9f9e59411454be036` |
 | `schemas/raw_v2.schema.json` | `fbcc501a871e70764f11c4f3af69543b2d507a01edee025c1c87ae91959e18ad` |
-| `scripts/benchmark_filters.py` | `3ab7bf898f3150f75adeae500350d7ed46467b9bf3ac308949d9f81c23c8529b` |
+| `scripts/benchmark_filters.py` | `02c888f86ba21ed056f1f786da18fd458d8703e43277fabeaa5f1a56fb17b9d5` |
 | `scripts/calibrate_noise.py` | `fc188dd7292fecccaab4d548858ce23da28d8bdcbfa4712f1b01c10b7ee0f2eb` |
 | `scripts/migrate_v1.py` | `a96f2cfff6b6f48ccfcfb0097130f99c974e3677b6917e59be725b8e95a6ea89` |
-| `serial_logger.py` | `b7262e2046cf9152c65fc19f61f3072ec1241cf5c857e915b3de3c8ce065d058` |
+| `serial_logger.py` | `4bc97d9732df208ba06646ab67fcddc31763db64637e759cc0b2494cddd02b86` |
 | `signal_processing.py` | `a55438d4c82b1a902e00237793f4e7b41ad5d5223892523ed32433943e0ca539` |
 | `tests/test_logger.py` | `8dbdeb6a144e1f1811b568ab44a5a29c602931213c0f2e5140e7ae9642bf9031` |
 | `tests/test_pipeline.py` | `4b3d6b0201815af2c88678df6209ba5ec704c28160438a36d7ebf0431b73a8f5` |
-| `tests/test_tools.py` | `17021e689df39b7beadb3761f040eac5bc5f4feac61fe685a04db1b747d059e1` |
+| `tests/test_tools.py` | `39bec1739b267da755a2a3bdb6eec838537e587b171dcf32f92b8a9b0cceb875` |
+
+Hash nội dung SAP-A mục29: `c25ed8e041c1ac440f3cd9eaa6d841ee76dfa5a3cc04acc650df70bbd50318df`; README và phần prose ngoài vùng SAP không tham gia hash này.
+
+<a id="setup"></a>
+
+## 27. Cài đặt, vận hành, đầu ra và cấu hình hiện hành
+
+### 27.1. Chạy từ bản clone không kèm dữ liệu
+
+Thực hiện [README](README.md) từ bước clone/cài môi trường, kiểm thử, sinh dataset rồi xử lý và benchmark. Source không kèm data/raw_v2.csv, truth/metadata hoặc output; generator tự tạo thư mục data, runner tự tạo output. Unit test tự tạo dữ liệu tạm nên chạy được trước generator. Không đổi code để tự sinh dữ liệu khi pipeline thiếu input: việc tạo dữ liệu phải là bước được người vận hành chỉ định.
+
+README tách phần mô phỏng không cần thiết bị với phần Serial/pilot cần firmware thật. Các đầu vào tùy chọn như raw v1, mapping hoặc pilot phải do người vận hành chuẩn bị có căn cứ; chúng không tồn tại sau clone. Tài liệu này giữ thuật toán, schema, firmware contract và kế hoạch SAP, không duy trì thêm một bản hướng dẫn cài/chạy song song.
+
+<a id="outputs"></a>
+
+### 27.2. Hợp đồng output và nguồn cấu hình
+
+Mỗi lần xử lý yêu cầu thư mục mới/rỗng. Raw đầu vào không được ghi lại. Các output là sản phẩm tái tạo, được giữ cục bộ trong output/ và không kèm trong phạm vi push mặc định:
+
+- `invalid_records.csv`: dòng lỗi, nguyên văn, số dòng và lý do; identity hint chỉ dùng khi có đủ căn cứ.
+- `frame_qc.csv`: mọi frame parse hợp lệ, D/I, cờ per-channel/frame/context, quyết định nhóm và accepted_for_analysis. Cờ accepted_for_analysis không tự kiểm tra việc tính A và không tự loại AIR.
+- `sample_summary.csv`: mean/median/MAD/SD/CV, lag-1, uncertainty có điều kiện, n_raw/n_valid, reject_fraction, coverage, trend và quyết định nhóm.
+- `reference_summary.csv`: water brackets gần nhất, trọng số thời gian, I0, uncertainty và lý do thiếu/lỗi.
+- `absorbance_summary.csv`: chỉ nhóm STANDARD; A, u(A), reference IDs và calculation_decision. Nhóm ACCEPTED vẫn có thể không tính được A vì tham chiếu.
+- `clean_dataset.csv`: frame KEEP thuộc nhóm ACCEPTED và sample_type khác AIR. Đây không phải cam kết rằng mỗi frame có A.
+- `rejected_log.csv`: frame REJECT. KEEP trong nhóm REMEASURE chỉ nằm trong frame_qc, không nằm trong clean hoặc rejected_log.
+- `comparator_points.csv`: P0/MA/SG cùng vị trí nội bộ đủ hỗ trợ trên đoạn KEEP liên tục; không chèn điểm vào gap.
+- `config_used.json`, `manifest.json`: bản cấu hình, nguồn dữ liệu, status, counts, metadata hardware khai báo, môi trường và hash input/config/profile/code/output.
+- `pipeline_qc.png`: chỉ khi --plots; nhãn simulation/real và trạng thái tham số theo lần chạy.
+
+Schema/cờ máy đọc được giữ tại [columns.json](schemas/columns.json), [raw_v2.schema.json](schemas/raw_v2.schema.json), [qc_registry.json](schemas/qc_registry.json). Chúng là đặc tả khai báo; validator Python mới thực thi parsing và ràng buộc trạng thái. JSON Schema không thay thế các kiểm tra clock/order nhiều dòng.
+
+[calibration_config.json](calibration_config.json) là nguồn giá trị tham số hiện hành, [config.py](nir_pipeline/config.py) kiểm tra cấu trúc/miền giá trị. Những con số trong tài liệu này mô tả cấu hình thử tại lần rà soát, không phải kết quả hiệu chuẩn. [noise_profile.json](noise_profile.json) là khai báo giả định, chưa phải profile thực nghiệm.
+
+<a id="firmware-contract"></a>
+
+## 28. Hợp đồng firmware–logger v2
+
+Ngày 17/10/2026. Đây là hợp đồng đã triển khai phía Python và kiểm thử bằng firmware giả lập trong `tests/test_logger.py`; chưa có source MCU trong dự án và chưa xác nhận chạy trên thiết bị thật.
+
+### 28.1. Dòng lệnh và ACK
+
+Mỗi dòng UTF-8 kết thúc newline. Host gửi `REQ <id> <command>`. Firmware trả `ACK <id> OK` hoặc `ACK <id> ERROR <reason>` trước khi gửi dữ liệu tiếp. ID tăng theo kết nối; không gửi ACK của lệnh cũ xen vào lệnh mới.
+
+Lệnh `HELLO 2` phải trả `ACK <id> OK protocol=2 fw_version=<version>`. Logger từ chối protocol khác hoặc không có fw_version. Các lệnh sau phải áp dụng cấu hình rồi ACK:
+
+```text
+SET SESSION <session_id>
+SET BATCH <batch_id>
+SET SAMPLE <sample_id>
+SET SAMPLE_TYPE <AIR|WATER_BRACKET|STANDARD>
+SET CUVETTE <cuvette_id>
+SET CONC <mg/dL>
+SET PGA_MV <2048|4096>
+SET CONFIG_VERSION <version>
+SET REPS <N>
+SET INTERVAL <milliseconds>
+MODE MEAS
+START
+STOP
+```
+
+ACK của START phải đứng trước header và frame. STOP phải tắt LED/đưa hệ thống về trạng thái dừng trước ACK. Python cố gửi STOP cả khi lỗi sau handshake, nhưng chỉ có thể ghi `stop_acknowledged`; không suy ra LED đã tắt nếu không có ACK. Không có retry tự động để tránh thực thi START hai lần.
+
+### 28.2. Schema
+
+Nguồn máy đọc: `schemas/columns.json`. File raw trên host có **34 cột**, theo đúng thứ tự 24 trường v1 + `schema_version,config_version,fw_version,sample_type,cuvette_id,run_order,pga_mv,dev_ts_ms,boot_id,host_received_at_utc`.
+
+Firmware gửi đúng **33 cột đầu**, gồm boot_id; host append UTC ISO 8601 vào cột 34. Header wire cũng phải đúng 33 cột. Logger không nhận lặng lẽ v1, JSON hoặc bản ghi thừa/thiếu cột. Không chứa newline bên trong giá trị; dùng số thập phân với dấu chấm, không dấu phân cách hàng nghìn. Trường số nguyên không gửi `1.0`.
+
+Firmware giữ nguyên timestamp thiết bị ở cột v1; không dùng nó làm clock khoa học chính. `dev_ts_ms` là số nguyên không âm <=2^63−1, tăng nghiêm ngặt cùng run_order trong từng session+boot. Boot ID phải mới sau reset; không tái sử dụng ID cũ. Timestamp host có thể trùng; nó không thay thế thời điểm ADC.
+
+Sample_type và metadata nguồn mẫu đến từ kế hoạch người vận hành đã ACK, không suy ra từ nồng độ hoặc tín hiệu. Sample_id nhận diện một mẫu vật lý, cuvette_id nhận diện vật chứa. Đổi mẫu/phiên/boot/cấu hình phải dùng định danh nhất quán; logger hiện thu một nhóm theo kế hoạch mỗi lệnh gọi.
+
+### 28.3. Phép đo và đơn vị
+
+LED bật tuần tự, chỉ một LED mỗi pha. Dark-pre/ON/dark-post cần bao quanh từng xung tương ứng; chờ ổn định và hoàn tất ADC trước đọc. Các điện áp gửi bằng mV theo PGA thực (2048 hoặc 4096 là biên một phía); Python không nhận raw ADC counts tại cột điện áp.
+
+Ghi riêng TMP117 temp/status/age và TSL2591 CH0/CH1/lux/gain/integration/status. Schema hiện chưa có tuổi dữ liệu TSL2591; firmware phải phản ánh stale vào status khác OK. Ghi nguồn LED current, ADC data rate và hardware revision thực vào cấu hình/manifest; thay config_version khi đổi cấu hình quang. Các giá trị hardware mặc định hiện là giả định chưa xác nhận.
+
+Theo đề cương, I²C GPIO11/12, LED GPIO21/47/48, ADS1115 0x48 và TMP117 0x49 để tránh trùng; kiểm tra pinout/schematic trước áp dụng. Hình 1 Proposal còn ghi TMP117 0x48 nên không được dùng đơn lẻ để đấu dây.
+
+### 28.4. Phía logger
+
+Bắt buộc chỉ định cổng, session, batch, sample, sample-type, cuvette và nồng độ. Logger kiểm tra header file nối tiếp, xác thực metadata frame với kế hoạch đã ACK rồi kiểm tra kiểu/clock/identity. Chỉ ghi frame hợp lệ; bản ghi lỗi vào sidecar invalid_records, toàn bộ bytes nhận vào `.wire.bin`.
+
+Mặc định dừng sau N frame hợp lệ đã ghi; `--continuous` cho chế độ liên tục. Có timeout ACK và timeout không nhận được frame hợp lệ. Header sai, ACK lỗi hoặc mất đồng bộ là lỗi giao thức; không giả lập firmware đã hỗ trợ tính năng.
+<a id="sap-a"></a>
+
+## 29. SAP-A v0.1 — Kế hoạch phân tích trước kiểm thử
+
+Benchmark chỉ băm nội dung kế hoạch giữa hai marker HTML của mục này. Không thêm bản sao marker ở ví dụ/mục khác. Việc chuyển từ SAP file rời sang phần được đánh dấu làm thay hash; mọi lock cũ phải được tạo lại bằng validation mới. Nội dung báo cáo ngoài vùng SAP không được coi là kế hoạch đã khóa.
+
+<!-- SAP-A:BEGIN -->
+Ngày lập: 17/10/2026. Trạng thái: **DRAFT — PROVISIONAL, chờ pilot E0–E4 và thống nhất tiêu chí với người hướng dẫn**. Không có số liệu phần cứng độc lập để khóa ngưỡng hoặc kết luận đạt chuẩn.
+
+### 29.1. Phạm vi khóa phần mềm
+
+P0 = gate trên raw + trừ dark + Hampel một lượt trên đoạn liên tục + QC nhóm + mean các frame gốc hợp lệ. P1/P2 dùng đúng cùng mặt nạ, đoạn liên tục và cùng vị trí nội bộ đủ hỗ trợ; báo phần không lọc được. Common-mode/ratio/global-edge chỉ cảnh báo, chưa tự loại frame.
+
+`simulation_lock.json` được tạo sau validation ghi SHA-256 config, các module/entry point, commit hiện có và SHA-256 phần SAP được đánh dấu trong tài liệu duy nhất này; heldout kiểm tra lại trước chạy. Commit ID không thay thế hash source đang sửa. Calibration seeds bắt đầu 0, validation 1000, heldout 10000; các dải không được giao nhau. Không tự tìm ngưỡng theo test. Nếu sửa source/config/SAP, tạo version/validation lock mới.
+
+### 29.2. Chỉ tiêu cần ghi
+
+- False rejection theo kênh/frame trên nhãn sạch ngoài detector; recall loại frame hỏng, precision, chỉ báo shadow tách riêng. Không chấm nhóm trôi kéo dài chỉ bằng recall frame.
+- Số frame gốc hợp lệ, tỷ lệ nhóm yêu cầu đo lại và số nhóm độc lập. Một nhóm không ổn định không được làm mượt để chuyển thành ACCEPTED.
+- Bias/MAE/RMSE cường độ với mV; A với AU khi có truth/phép tham chiếu thích hợp. Báo cả sai số chẩn đoán ở nhóm không được chấp nhận và sai số của tập chấp nhận, kèm tỷ lệ thiếu kết quả; không chọn chỉ tập đẹp.
+- Độ lặp frame, refill, mẻ, phiên tách riêng. CI và đơn vị quan sát phải được ghi. Wilson trên frame chỉ là mô tả khi frame có tương quan; CI kết luận thực nghiệm phải dùng nhóm độc lập/cluster phù hợp.
+- So sánh P0/P1/P2 trên cùng support và báo eligible groups/positions. Không dùng CV sau lọc hoặc sai số raw–filtered làm ground truth.
+
+### 29.3. Ngưỡng nghiệm thu số
+
+**Chưa khóa.** Các đề nghị FPR ≤5%, recall ≥95%, sai lệch ≤1/3 σ_refill chỉ là ứng viên; không dùng chúng để báo PASS mặc định. So sánh mV với σ_refill mV, AU với σ_refill,A AU. Không tự chuyển offset dark thành độ lệch chuẩn noise.
+
+Người hướng dẫn/nhóm thực nghiệm cần chốt ngân sách sai số, số refill/phiên độc lập, CI mục tiêu và hành động khi thất bại sau pilot. Bổ sung bằng chứng tham số từng kênh, miền tín hiệu và cấu hình quang trước final test.
+
+### 29.4. Những việc chưa thể xác nhận bằng phần mềm
+
+Firmware timing/PGA/địa chỉ/STOP, noise profile thật, alpha nhiệt, chính sách loại tự động common-mode/ratio, nội suy I0 thực tế và final validation trên mẫu pha/phiên độc lập. `noise_profile.json` hiện có nhãn PENDING_REAL_E0_E4. Chạy benchmark mô phỏng không thay đổi trạng thái này.
+
+### 29.5. Khi thử nghiệm thất bại
+
+Lưu raw, manifest và báo cáo thất bại. Sửa thuật toán ở phiên bản tiếp theo, dùng validation riêng rồi một heldout mới; không điều chỉnh sau khi đọc test và gọi cùng test là xác nhận cuối. P0 giữ mặc định cho đến khi có bằng chứng độc lập hỗ trợ thay thế.
+<!-- SAP-A:END -->
+
+<a id="pilot-plan"></a>
+
+## 30. Kế hoạch pilot và căn cứ nghiên cứu còn cần thiết
+
+### 30.1. E0–E4: yêu cầu chưa thể thay bằng mô phỏng
+
+**Điều kiện chặn:** firmware/quy trình đo được kiểm tra trước: LED bật tuần tự, dark pre/ON/post bao quanh từng LED, ADC quy đổi sang mV đúng PGA, cấu hình gain/data rate thực, cảm biến TMP117/TSL2591 trả trạng thái/tuổi dữ liệu đáng tin, `STOP` có hiệu lực và schema v2 ra đúng định dạng.
+
+| Thử nghiệm | Dữ liệu cần thu | Kết quả tối thiểu |
+|---|---|---|
+| E0 — Điện/ADC/ánh sáng kín | Dark theo kênh, ADC raw và mV, PGA, lặp nhiều frame, hộp kín/hở kiểm soát | Dark offset, biến thiên pre/post, mức bão hòa, giới hạn tín hiệu thấp |
+| E1 — Nước cất ổn định | Pilot `N=10/20/30`, tối thiểu đề xuất **5 lần tháo/lắp hoặc đổ lại độc lập** (số tối thiểu cần rà lại bằng pilot), các phiên có nhiệt độ/cấu hình ghi đầy đủ | `σ_frame`, `σ_refill`, phân bố spike, auto-correlation và hiệu ứng N |
+| E2 — Mức tín hiệu | Ít nhất 3 mức tín hiệu bằng điều kiện quang có ghi nhận (có thể thay đổi dòng LED nhưng phải tách cấu hình) | `σ(I)` cho từng λ và vùng hiệu lực mô hình |
+| E3 — Trôi | Trước/sau warm-up, một chuỗi đủ dài, bracket xen kẽ và nhiệt độ | Trôi theo thời gian, mức biến thiên I0, quy tắc bracket |
+| E4 — Gây lỗi pilot | Rung cuvette, lệch vị trí, mở nắp, bọt khí, LED yếu, sát ngưỡng ADC, nhiệt biến thiên; lưu nhãn ngoài tín hiệu | Phân bố lỗi nhân/cộng, miền lỗi detector có khả năng phát hiện, mức chồng lấp với tín hiệu ổn định |
+
+Profile thực nghiệm hoàn chỉnh cần có nguồn bằng chứng gồm: `hardware_rev`, mã firmware/config, `pga_mv`, ADC data-rate, LED current, TSL2591 gain/integration, nhiệt độ, điều kiện hộp/cuvette, số phiên/mẻ/refill, phương pháp ước lượng, số lượng và độ không đảm bảo của các thông số. Không dùng `offset danh định 7.5 mV` làm độ lệch chuẩn nhiễu. Không coi một cặp `dark_pre/post` là đủ để ước lượng phân bố nhiễu.
+
+**Lưu ý ADC:** theo datasheet ADS1115, PGA ±2.048 V cho 62.5 µV/LSB; ±4.096 V cho 125 µV/LSB. Hai con số không thể dùng thay nhau trong mô phỏng mà không biết cấu hình thực. Ngưỡng `S_on > 1900 mV` trong tài liệu trước đây chỉ là cấu hình thử nghiệm, không phải chân lý về bão hòa của mọi biến thể quang/ADC.
+
+### 30.2. Hiệu chuẩn tham số trước benchmark
+
+Tham số phải khóa bằng dữ liệu:
+
+- `w` (Hampel), `k_H`, noise scale/floor theo từng kênh; mô hình `σ(I)` và mức sàn lượng tử hóa thực tế.
+- `I_min_λ`, ngưỡng dark drift/excess, ambient, nhiệt độ, GATE LED-ON và điều kiện lỗi ba kênh.
+- `n_min`, `r_max`, ngưỡng độ bao phủ spike, TREND, biến thiên I0 được phép nội suy.
+- `k_c`, `k_r`, `n_min_detect` cho detector ba kênh; chính sách candidate → reject chỉ thay đổi khi có dữ liệu validation.
+- Số lần đo N chính thức (10/20/30 hoặc chế độ thích ứng có điểm dừng tiền đăng ký), được chốt theo ngân sách thời gian/độ ổn định/độ lặp.
+
+Nếu mô hình `σ²(I)=σ0²+(ρI)²` được dữ liệu xác nhận, dùng `σ_model(I)=sqrt(σ0²+(ρI)²)` khi ước lượng mức nhiễu. Noise floor trong Hampel là **rào tối thiểu thực nghiệm/độ phân giải** để tránh scale xấp xỉ 0; định nghĩa riêng và không tráo với `σ_model`. Nếu phần dư cho thấy phụ thuộc khác, không ép mô hình hai tham số này.
+
+
+### 30.3. Ranh giới giữa đề xuất và source hiện hành
+
+Những phương án từng được đề xuất không tự trở thành chức năng: schema host đã chốt 34/wire33; boot_id/host UTC là bắt buộc; nội suy I0 hiện bật ở cấu hình thử; common-mode/ratio chỉ warning; compensation bị chặn. Simulator hiện có 12 kịch bản nhưng chưa tự động bao phủ đầy đủ non-Gaussian/drop/duplicate/reset; một số lỗi được test riêng. Kế hoạch SAP chưa khóa ngưỡng số và chưa có final validation thật.
+
+Chưa có nguồn MCU để chứng minh tích phân/triệt 50 Hz hoặc LED/dark timing. Không dùng notch50Hz lên chuỗi frame2Hz rồi gọi là đã loại nhiễu nguồn. TMP117/TSL2591 là giám sát theo metadata hiện có; không được suy nhiệt dung dịch hoặc khả năng phân biệt nguyên nhân lỗi từ tên cờ.
+
+Proposal.pdf/thuattoan.pdf đã được xóa theo xác nhận của người dùng. Các chênh lệch lịch sử từng ghi nhận, không dùng làm mô tả v2: mã giả nhóm theo nồng độ, I0 toàn tập so mô tả theo phiên, dải sinh lý/LOD từ mô phỏng, tuyên bố hoàn chỉnh50Hz/nền tuyệt đối, PGA±4.096V trong một mô tả khác phương án±2.048V, TMP1170x48 trong hình khác0x49 trong bảng. Các nhận định trong tài liệu cũ không được coi là bằng chứng phần cứng v2.
+
+### 30.4. Nguồn nghiên cứu được chuyển từ tài liệu trước
+
+Các nguồn sau đã được dẫn ở lần thiết kế thuật toán trước, chưa được tra cứu lại qua mạng trong lượt hợp nhất này. Chúng giúp hiểu lựa chọn phương pháp; không được coi là bằng chứng đo glucose trên phần cứng dự án.
+
+Các nguồn đã tra cứu ở lần chốt thuật toán:
+
+- Khadem et al. 2024, benchmark CMA/SG/MSC trên phổ glucose NIR/MIR: [bài gốc](https://pmc.ncbi.nlm.nih.gov/articles/PMC11108977/). Chỉ hỗ trợ danh sách ứng viên, không chứng minh SG trên frame lặp là tối ưu.
+- Pearson et al. 2016, [Generalized Hampel Filters](https://link.springer.com/article/10.1186/s13634-016-0383-6): khử xung và giới hạn phụ thuộc mục tiêu.
+- Savitzky & Golay 1964, [DOI](https://pubs.acs.org/doi/10.1021/ac60214a047), cùng [API SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.savgol_filter.html): nguyên lý/triển khai SG. Chưa truy cập toàn văn trả phí ACS.
+- Schmid et al. 2022, [giới hạn đáp ứng/biên SG](https://pmc.ncbi.nlm.nih.gov/articles/PMC9026279/).
+- [NIST outliers](https://itl.nist.gov/div898/handbook/eda/section3/eda35h.htm): MAD/modified Z và ngoại lai tiềm năng.
+- [TI AFE4490](https://www.ti.com/lit/ds/symlink/afe4490.pdf): nguyên lý pha ambient; không đồng nhất với chức năng đã có của phần cứng dự án.
+- [Nghiên cứu validity của dữ liệu NIR](https://pmc.ncbi.nlm.nih.gov/articles/PMC3675860/): kiểm soát nhiệt/thứ tự đo/tham chiếu.

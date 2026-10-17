@@ -15,6 +15,24 @@ from nir_pipeline.schema import CHANNELS
 from nir_pipeline.provenance import sha256,write_csv,write_json,environment,code_identity
 
 
+SAP_BEGIN = '<!-- SAP-A:BEGIN -->'
+SAP_END = '<!-- SAP-A:END -->'
+
+
+def sap_sha256(document_path=None):
+    """Hash the single document's SAP section, excluding unrelated prose."""
+    path = Path(document_path) if document_path is not None else Path(__file__).resolve().parents[1]/'SOURCE_CODE_CHANGE_ANALYSIS.md'
+    document = path.read_text(encoding='utf-8')
+    if document.count(SAP_BEGIN) != 1 or document.count(SAP_END) != 1:
+        raise ValueError('Document must contain exactly one SAP-A section')
+    start = document.index(SAP_BEGIN) + len(SAP_BEGIN)
+    end = document.index(SAP_END)
+    section = document[start:end].strip()
+    if end <= start or not section:
+        raise ValueError('SAP-A section must be ordered and nonempty')
+    return hashlib.sha256(section.encode('utf-8')).hexdigest()
+
+
 def wilson(success,total):
     if not total: return None
     z=1.96;p=success/total;d=1+z*z/total
@@ -27,12 +45,13 @@ def run_benchmark(config_path,out,split='validation',trials=3,lock_path=None):
     out=Path(out)
     if out.exists() and any(out.iterdir()): raise FileExistsError(out)
     config=load_config(config_path);identity=code_identity();digest=sha256(config_path)
+    sap_digest=sap_sha256()
     if split=='heldout':
         if not lock_path: raise ValueError('Held-out simulation requires the validation lock')
         lock=json.loads(Path(lock_path).read_text())
         if (lock['config_sha256']!=digest or lock['code_identity']!=identity or lock['test_seed_start']!=10000
-            or lock['sap_sha256']!=sha256(Path(__file__).resolve().parents[1]/'docs/SAP-A.md')):
-            raise ValueError('Locked code/config changed; new validation version required')
+            or lock['sap_sha256']!=sap_digest):
+            raise ValueError('Locked code/config/SAP changed; new validation version required')
     base={'calibration':0,'validation':1000,'heldout':10000}[split]
     observations=[]
     for n in (10,20,30):
@@ -135,7 +154,7 @@ def run_benchmark(config_path,out,split='validation',trials=3,lock_path=None):
     if split=='validation':
         write_json(out/'simulation_lock.json',{'status':'PROVISIONAL_SIMULATION_LOCK','config_sha256':digest,
             'code_identity':identity,'validation_seeds':[base,base+trials-1],'test_seed_start':10000,
-            'sap_status':'DRAFT_PENDING_REAL_PILOT_AND_SUPERVISOR','sap_sha256':sha256(Path(__file__).resolve().parents[1]/'docs/SAP-A.md')})
+            'sap_status':'DRAFT_PENDING_REAL_PILOT_AND_SUPERVISOR','sap_sha256':sap_digest})
     return report
 
 

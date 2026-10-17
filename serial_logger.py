@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Version-2 acknowledged Serial acquisition. Firmware must implement docs/FIRMWARE_CONTRACT.md."""
+"""Version-2 Serial acquisition. Firmware contract: SOURCE_CODE_CHANGE_ANALYSIS.md#firmware-contract."""
 import argparse
 import csv
 import io

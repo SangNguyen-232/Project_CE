@@ -16,20 +16,16 @@ dist/
 *.log
 *.wire.bin
 
-# Publish only the reviewed, synthetic example; keep real captures local.
-/data/*
-!/data/raw_v2.csv
-!/data/raw_v2.truth.csv
-!/data/raw_v2.simulation.json
+# All datasets are generated or acquired locally after cloning.
+/data/
 
 # Local credentials; a reviewed template may be versioned.
 .env
 .env.*
 !.env.example
 
-# Original, untracked reports: retained locally, not current v2 specifications.
-/Proposal.pdf
-/thuattoan.pdf
+# Generated document exports and historical binary reports.
+*.pdf
 
 # Editor/OS temporary files and local backups.
 *.swp

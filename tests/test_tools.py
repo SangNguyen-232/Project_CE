@@ -9,7 +9,7 @@ from nir_pipeline.schema import V1_COLUMNS,V2_EXTRA,V2_COLUMNS,read_csv
 from nir_pipeline.provenance import write_csv,write_json
 from scripts.migrate_v1 import migrate
 from scripts.calibrate_noise import characterize
-from scripts.benchmark_filters import run_benchmark
+from scripts.benchmark_filters import run_benchmark,sap_sha256,SAP_BEGIN,SAP_END
 
 
 class ToolTests(unittest.TestCase):
@@ -73,13 +73,41 @@ class ToolTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'lock'):run_benchmark(cfg,td/'out','heldout',2)
 
     def test_locked_config_change_is_rejected_before_test(self):
-        from nir_pipeline.provenance import code_identity,sha256
-        root=Path(__file__).resolve().parents[1]
+        from nir_pipeline.provenance import code_identity
         with tempfile.TemporaryDirectory() as td:
             td=Path(td);cfg=td/'c.json';write_json(cfg,config());lock=td/'lock.json'
             write_json(lock,{'config_sha256':'not-the-current-hash','code_identity':code_identity(),
-                'test_seed_start':10000,'sap_sha256':sha256(root/'docs/SAP-A.md')})
+                'test_seed_start':10000,'sap_sha256':sap_sha256()})
             with self.assertRaisesRegex(ValueError,'changed'):run_benchmark(cfg,td/'out','heldout',2,lock)
+
+    def test_sap_hash_ignores_surrounding_prose_but_tracks_plan(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'document.txt'
+            p.write_text(f'Introduction\n{SAP_BEGIN}\nPlan v1\n{SAP_END}\nResults',encoding='utf-8')
+            first=sap_sha256(p)
+            p.write_text(f'Edited introduction\n{SAP_BEGIN}\nPlan v1\n{SAP_END}\nNew results',encoding='utf-8')
+            self.assertEqual(sap_sha256(p),first)
+            p.write_text(f'Introduction\n{SAP_BEGIN}\nPlan v2\n{SAP_END}\nResults',encoding='utf-8')
+            self.assertNotEqual(sap_sha256(p),first)
+
+    def test_sap_hash_rejects_missing_duplicate_reversed_or_empty_section(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'document.txt'
+            for document in ('No plan',f'{SAP_BEGIN}Plan',f'{SAP_BEGIN}A{SAP_BEGIN}B{SAP_END}',
+                             f'{SAP_BEGIN}A{SAP_END}{SAP_END}',f'{SAP_END}Plan{SAP_BEGIN}',
+                             f'{SAP_BEGIN}\n  \n{SAP_END}'):
+                with self.subTest(document=document):
+                    p.write_text(document,encoding='utf-8')
+                    with self.assertRaises(ValueError):sap_sha256(p)
+
+    def test_locked_sap_change_is_rejected_before_test(self):
+        from nir_pipeline.provenance import code_identity,sha256
+        with tempfile.TemporaryDirectory() as td:
+            td=Path(td);cfg=td/'c.json';write_json(cfg,config());lock=td/'lock.json'
+            write_json(lock,{'config_sha256':sha256(cfg),'code_identity':code_identity(),
+                'test_seed_start':10000,'sap_sha256':'not-the-current-sap-hash'})
+            with self.assertRaisesRegex(ValueError,'SAP changed'):
+                run_benchmark(cfg,td/'out','heldout',2,lock)
 
     def test_unstable_group_excluded_from_clean_output(self):
         from nir_pipeline.runner import run
