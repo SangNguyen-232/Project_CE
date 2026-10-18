@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "3.1.0",
   "frame_reject": [
     "CONFIG_MISMATCH",
     "SATURATION",
@@ -11,17 +11,14 @@
     "TEMP_STALE",
     "TEMP_OUT_OF_RANGE",
     "AMBIENT_EXCESS",
-    "SPIKE_CH"
+    "SPIKE_CH",
+    "AMBIENT_LEAK",
+    "TEMP_MODEL_OUT_OF_RANGE"
   ],
   "frame_context": [
     "FULL_CONTEXT",
     "INSUFFICIENT_CONTEXT",
     "NOT_EVALUATED"
-  ],
-  "shadow_warn_only": [
-    "COMMON_MODE_CANDIDATE",
-    "RATIO_ANOMALY_CANDIDATE",
-    "GLOBAL_OUTLIER_CANDIDATE"
   ],
   "record_quarantine": [
     "INVALID_RECORD",
@@ -33,19 +30,24 @@
     "HIGH_REJECT_RATE",
     "LOW_DETECTION_COVERAGE",
     "INVALID_RECORDS_IN_GROUP",
-    "UNSTABLE_GROUP",
-    "TREND",
-    "TEMP_TREND"
+    "UNSTABLE_GROUP:channel",
+    "TREND:channel",
+    "TEMP_TREND",
+    "LOW_FILTER_SUPPORT",
+    "INVALID_RECORDS_UNASSIGNED",
+    "OPTICAL_BASELINE_DEVIATION:channel"
   ],
-  "calculation": [
-    "GROUP_REMEASURE",
-    "REFERENCE_MISSING",
-    "REFERENCE_UNSTABLE",
-    "INTERPOLATION_NOT_ENABLED",
-    "A_INVALID"
-  ],
-  "policy": "A single rejected channel rejects the full vector. Shadow candidates never change frame or group action directly. Raw observations are never replaced for inference.",
+  "policy": "One failed channel rejects the whole frame; Hampel masks raw observations once. Filter only complete contiguous windows. Group QC uses unsmoothed values. No interpolation or thermal correction.",
   "acquisition_warning": [
     "ORDER_GAP"
+  ],
+  "filter_context": [
+    "FILTERED",
+    "REJECTED_INPUT",
+    "INSUFFICIENT_FILTER_CONTEXT"
+  ],
+  "frame_warning": [
+    "OPTICAL_BASELINE_NOT_CONFIGURED",
+    "MAINS_NOT_IDENTIFIABLE_FROM_FRAME_CSV"
   ]
 }

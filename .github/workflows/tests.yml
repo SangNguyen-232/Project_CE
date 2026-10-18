@@ -1,0 +1,37 @@
+name: Core signal processing checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -s tests -v
+      - run: |
+          python generate_fake_data.py --output /tmp/nir/raw.csv --seed 42 --n 30
+          python signal_processing.py --input /tmp/nir/raw.csv --output /tmp/nir/run --data-source simulation --plots
+          python scripts/compare_filters.py --output /tmp/nir/comparison --trials 3 --n 30
+          python generate_fake_data.py --temperature-calibration --output /tmp/nir/temperature.csv
+          python scripts/characterize_signal.py --input /tmp/nir/temperature.csv --mode temperature --data-source simulation --same-optical-sample --output /tmp/nir/temp_config.json
+          python signal_processing.py --input /tmp/nir/temperature.csv --config /tmp/nir/temp_config.json --acquisition-config calibration_config.json --output /tmp/nir/temp_run --data-source simulation
+          python generate_fake_data.py --fixed-optics --scenarios stable --output /tmp/nir/clean.csv
+          python scripts/characterize_signal.py --input /tmp/nir/clean.csv --mode optical-reference --data-source simulation --same-optical-sample --output /tmp/nir/optical_config.json
+          python generate_fake_data.py --fixed-optics --config /tmp/nir/optical_config.json --scenarios stable dirty_cuvette --output /tmp/nir/dirty.csv
+          python signal_processing.py --input /tmp/nir/dirty.csv --config /tmp/nir/optical_config.json --output /tmp/nir/optical_run --data-source simulation
+          python scripts/process_mains.py --simulate --data-source simulation --spike --output /tmp/nir/mains
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python -m pip install platformio==6.1.18
+      - run: platformio run -d firmware

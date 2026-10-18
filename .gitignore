@@ -33,3 +33,7 @@ dist/
 *~
 .DS_Store
 Thumbs.db
+
+# Local firmware builds and IDE state.
+firmware/.pio/
+firmware/.vscode/

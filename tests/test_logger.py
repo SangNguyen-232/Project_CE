@@ -67,5 +67,37 @@ class LoggerTests(unittest.TestCase):
             with self.assertRaises(ValueError):capture(Firmware([]),self.args(p),copy.deepcopy(DEFAULT_CONFIG))
             self.assertEqual(p.read_bytes(),before)
 
+    def test_stop_failure_is_not_reported_as_complete(self):
+        from nir_pipeline.runner import run
+        from nir_pipeline.provenance import write_json
+        with tempfile.TemporaryDirectory() as td:
+            td=Path(td);p=td/'r.csv';cfg=copy.deepcopy(DEFAULT_CONFIG)
+            args=self.args(p);args.reps=30
+            with self.assertRaises(ProtocolError):capture(Firmware(records(30),fail='STOP'),args,cfg)
+            manifest=json.loads(next(td.glob('*.manifest.json')).read_text())
+            self.assertEqual(manifest['status'],'STOP_UNVERIFIED');self.assertFalse(manifest['stop_acknowledged'])
+            write_json(td/'config.json',cfg)
+            f,g,m=run(p,td/'config.json',td/'out','real')
+            self.assertEqual(g[0]['group_decision'],'REMEASURE')
+            self.assertEqual(m['counts']['clean_dataset.csv'],0)
+            self.assertIn('CAPTURE_INCOMPLETE_OR_STOP_UNVERIFIED',(td/'out/invalid_records.csv').read_text())
+
+    def test_capture_hash_detects_raw_tampering(self):
+        from nir_pipeline.acquisition import capture_evidence
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'r.csv'
+            capture(Firmware(records(3)),self.args(p),copy.deepcopy(DEFAULT_CONFIG))
+            capture_evidence(p)
+            p.write_text(p.read_text().replace('107.5','108.5',1))
+            with self.assertRaisesRegex(ValueError,'hash mismatch'):capture_evidence(p)
+
+    def test_boot_change_stops_capture(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'r.csv';rr=records(3);rr[1]['boot_id']='NEW'
+            with self.assertRaisesRegex(ProtocolError,'Boot changed'):
+                capture(Firmware(rr),self.args(p),copy.deepcopy(DEFAULT_CONFIG))
+            manifest=json.loads(next(Path(td).glob('*.manifest.json')).read_text())
+            self.assertEqual(manifest['status'],'FAILED');self.assertTrue(manifest['stop_acknowledged'])
+
 
 if __name__=='__main__':unittest.main()

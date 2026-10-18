@@ -13,10 +13,9 @@ import unittest
 from unittest.mock import patch
 import numpy as np
 from nir_pipeline.config import DEFAULT_CONFIG,validate_config,load_config
-from nir_pipeline.schema import V1_COLUMNS,V2_COLUMNS,WIRE_COLUMNS,RecordValidator,SchemaError,parse_record,read_csv
+from nir_pipeline.schema import CHANNELS,V1_COLUMNS,V2_COLUMNS,WIRE_COLUMNS,RecordValidator,SchemaError,parse_record,read_csv
 from nir_pipeline.core import physical_gate,process_records
-from nir_pipeline.signals import hampel_mask,compare_segments
-from nir_pipeline.references import compute_absorbance
+from nir_pipeline.signals import hampel_mask,filter_segments
 from nir_pipeline.provenance import write_csv,write_json,sha256
 from nir_pipeline.runner import run
 from nir_pipeline.simulation import simulate
@@ -102,8 +101,8 @@ class ConfigTests(unittest.TestCase):
     def test_valid_and_fail_closed(self):
         validate_config(config())
         with self.assertRaises(FileNotFoundError):load_config('/tmp/nonexistent-nir-config-2.json')
-        for modify in (lambda c:c['hampel'].update(window=4),lambda c:c['shadow'].update(policy='reject'),
-                       lambda c:c['comparators'].update(sg_polyorder=5),lambda c:c['temperature'].update(compensation_enabled=True),
+        for modify in (lambda c:c['hampel'].update(window=4),lambda c:c['filter'].update(method='unknown'),
+                       lambda c:c['filter'].update(sg_polyorder=5),lambda c:c['temperature'].update(compensation_enabled=True),
                        lambda c:c.update(unused=1),lambda c:c['group_qc'].update(max_reject_fraction=1),
                        lambda c:c['channels']['850'].update(noise_floor_mv=0)):
             c=config();modify(c)
@@ -117,8 +116,10 @@ class GateTests(unittest.TestCase):
             self.assertEqual('WEAK_SIGNAL:850' in physical_gate(r,config())['frame_reject_reasons'],reject)
 
     def test_saturation_is_on_before_dark(self):
-        r=records(1)[0];r['S850_on']=1900
+        r=records(1)[0];r['S850_on']=1899.99
         self.assertNotIn('SATURATION:850',physical_gate(r,config())['frame_reject_reasons'])
+        r['S850_on']=1900
+        self.assertIn('SATURATION:850',physical_gate(r,config())['frame_reject_reasons'])
         r['S850_on']=1900.01;r['S850_dark_pre']=1800;r['S850_dark_post']=1800
         self.assertIn('SATURATION:850',physical_gate(r,config())['frame_reject_reasons'])
 
@@ -144,169 +145,215 @@ class GateTests(unittest.TestCase):
         r['tsl2591_ch0_raw']=93
         self.assertIn('AMBIENT_EXCESS',physical_gate(r,config())['frame_reject_reasons'])
 
-
 class AlgorithmTests(unittest.TestCase):
-    def test_hampel_short_and_full_context(self):
-        for n in (3,5,10,20,30):
-            mask,ctx=hampel_mask(np.ones(n),5,3,0.5)
-            self.assertEqual(int(ctx.sum()),max(0,n-4));self.assertFalse(mask.any())
+    def test_hampel_full_context_and_zero_mad(self):
+        for n in (3,5,10,30):
+            mask,ctx=hampel_mask(np.ones(n),5,3,.5)
+            self.assertFalse(mask.any());self.assertEqual(int(ctx.sum()),max(0,n-4))
+        x=np.ones(15)*100;x[7]=130
+        mask,_=hampel_mask(x,5,3,.5)
+        self.assertEqual(np.flatnonzero(mask).tolist(),[7])
 
-    def test_single_channel_spike_rejects_whole_frame(self):
-        rr=records();rr[15]['S940_on']+=30
-        frames,groups,_=process_records(rr,config())
-        self.assertEqual(groups[0]['n_valid'],29)
-        self.assertEqual(frames[15]['frame_decision'],'REJECT')
-        self.assertIn('SPIKE_CH',frames[15]['channel_flags']['940'])
-        self.assertAlmostEqual(groups[0]['I940_mean_mv'],100)
-        self.assertEqual(rr[15]['S940_on'],137.5)
-        self.assertEqual(groups[0]['I940_sd_mv'],0)
+    def test_single_channel_spike_rejects_vector_without_replacement(self):
+        rr=records();rr[15]['S940_on']+=30;before=copy.deepcopy(rr)
+        f,g=process_records(rr,config())
+        self.assertEqual(rr,before);self.assertEqual(g[0]['n_valid'],29)
+        self.assertEqual(f[15]['frame_decision'],'REJECT');self.assertEqual(f[15]['I940_mv'],130)
+        for ch in CHANNELS: self.assertIsNone(f[15][f'I{ch}_filtered_mv'])
+        self.assertEqual(f[14]['filter_status'],'INSUFFICIENT_FILTER_CONTEXT')
+        self.assertEqual(f[16]['filter_status'],'INSUFFICIENT_FILTER_CONTEXT')
+        self.assertAlmostEqual(g[0]['I940_mean_mv'],100)
 
-    def test_edge_candidate_does_not_reject(self):
-        rr=records();rr[0]['S850_on']+=30
-        f,g,_=process_records(rr,config())
-        self.assertEqual(f[0]['frame_context_status'],'INSUFFICIENT_CONTEXT')
-        self.assertIn('GLOBAL_OUTLIER_CANDIDATE:850',f[0]['frame_warning_flags'])
-        self.assertEqual(f[0]['frame_decision'],'KEEP')
+    def test_temporal_filter_uses_each_channel_and_complete_window(self):
+        rr=records(7)
+        for i,row in enumerate(rr):
+            row['I850_mv']=float(i*i);row['I940_mv']=10.0;row['I1050_mv']=20.0
+        out=filter_segments(rr,[True]*7,config())
+        self.assertTrue(np.isnan(out[[0,-1]]).all())
+        self.assertAlmostEqual(out[2,0],(1+4+9)/3)
+        self.assertEqual(out[2,1],10);self.assertEqual(out[2,2],20)
+        sg=filter_segments(rr,[True]*7,config(),'savgol')
+        self.assertTrue(np.isnan(sg[[0,1,-2,-1]]).all());self.assertAlmostEqual(sg[3,0],9)
 
-    def test_gaps_not_compressed(self):
-        rr=records(10);del rr[5]
-        f,g,comparisons=process_records(rr,config())
-        self.assertEqual(sum(r['frame_context_status']=='FULL_CONTEXT' for r in f),1)
-        self.assertEqual({p['run_order'] for p in comparisons},{3})
+    def test_rejection_and_time_order_source_gaps_split_filters(self):
+        for change in ('reject','time','order','source'):
+            rr=records(9)
+            for i,row in enumerate(rr):
+                for ch in CHANNELS:row[f'I{ch}_mv']=10 if i<4 else 100
+                row['source_line']=i+2
+            valid=[True]*9
+            if change=='reject':valid[4]=False
+            if change=='time':
+                for row in rr[4:]:row['dev_ts_ms']+=1000
+            if change=='order':
+                for row in rr[4:]:row['run_order']+=1
+            if change=='source':
+                for row in rr[4:]:row['source_line']+=1
+            out=filter_segments(rr,valid,config())
+            with self.subTest(change=change):
+                self.assertTrue(np.isnan(out[3]).all());self.assertTrue(np.isnan(out[4]).all())
+                self.assertTrue(all(np.isclose(x,10) or np.isclose(x,100) for x in out[:,0] if np.isfinite(x)))
 
-    def test_shadow_candidates_do_not_alter_mask(self):
-        rr=records(3);c=config();c['shadow']['min_n']=3
-        for ch in ('850','940','1050'):rr[1][f'S{ch}_on']=117.5
-        f,_,_=process_records(rr,c)
-        self.assertIn('COMMON_MODE_CANDIDATE',f[1]['frame_warning_flags'])
-        self.assertEqual(f[1]['frame_decision'],'KEEP')
-        self.assertFalse(any('RATIO_ANOMALY_CANDIDATE' in r['frame_warning_flags'] for r in f))
+    def test_no_filter_and_short_segments(self):
+        rr=records(2)
+        for row in rr:
+            for ch in CHANNELS:row[f'I{ch}_mv']=100
+        self.assertTrue(np.isnan(filter_segments(rr,[True,True],config())).all())
+        self.assertTrue(np.isfinite(filter_segments(rr,[True,True],config(),'none')).all())
 
-    def test_ratio_candidate(self):
-        rr=records(3);c=config();c['shadow']['min_n']=3;rr[1]['S850_on']+=20
-        f,_,_=process_records(rr,c)
-        self.assertIn('RATIO_ANOMALY_CANDIDATE',f[1]['frame_warning_flags'])
+    def test_motion_and_drift_cannot_be_rescued_by_smoothing(self):
+        for scenario in ('step_motion','led_drift','temp_trend'):
+            rr,_=simulate(config(),42,30,scenarios=(scenario,))
+            f,g=process_records(rr,config())
+            with self.subTest(scenario=scenario):
+                self.assertEqual(g[0]['group_decision'],'REMEASURE')
+                self.assertFalse(any(r['accepted_for_analysis'] for r in f))
+                self.assertGreater(g[0]['n_filtered'],0)
 
-    def test_sustained_motion_requires_remeasurement(self):
-        rr=records()
-        for r in rr[15:]:
-            for ch in ('850','940','1050'):r[f'S{ch}_on']-=10
-        f,g,_=process_records(rr,config())
+    def test_minimum_group_length_and_filter_support(self):
+        f,g=process_records(records(3),config())
         self.assertEqual(g[0]['group_decision'],'REMEASURE')
-        self.assertIn('TREND',g[0]['group_qc_flags'])
-        self.assertFalse(any(r['accepted_for_analysis'] for r in f))
-
-    def test_temperature_trend_group_flag(self):
-        rr=records()
-        for i,r in enumerate(rr):r['tmp117_temp_c']=24.6+0.8*i/29
-        _,g,_=process_records(rr,config())
-        self.assertIn('TEMP_TREND',g[0]['group_qc_flags'])
-
-    def test_equal_group_thresholds_and_short_groups(self):
-        rr=records(10)
-        for r in rr[:2]:r['S850_on']=7.5
-        _,g,_=process_records(rr,config())
-        self.assertEqual(g[0]['n_valid'],8)
-        self.assertNotIn('HIGH_REJECT_RATE',g[0]['group_qc_flags'])
-        self.assertNotIn('LOW_N_VALID',g[0]['group_qc_flags'])
-        _,g,_=process_records(records(3),config())
         self.assertIn('LOW_N_VALID',g[0]['group_qc_flags'])
+        self.assertIn('LOW_FILTER_SUPPORT',g[0]['group_qc_flags'])
+        f,g=process_records(records(10),config())
+        self.assertEqual(g[0]['group_decision'],'ACCEPTED');self.assertEqual(g[0]['n_filtered'],8)
 
-    def test_no_label_influence(self):
-        rr=records();f,g,_=process_records(rr,config())
-        for i,r in enumerate(rr):r['concentration']=i*300.0
-        f2,g2,_=process_records(rr,config())
-        self.assertEqual([r['frame_decision'] for r in f],[r['frame_decision'] for r in f2])
-        self.assertEqual(g[0]['I940_mean_mv'],g2[0]['I940_mean_mv'])
-        self.assertEqual(g[0]['group_decision'],g2[0]['group_decision'])
+    def test_rejection_fraction_boundary(self):
+        for count,expected in ((6,'ACCEPTED'),(7,'REMEASURE')):
+            rr=records()
+            for row in rr[:count]:row['S850_on']=8.5
+            _,g=process_records(rr,config())
+            self.assertEqual(g[0]['group_decision'],expected)
 
-    def test_comparator_shared_support_and_no_unsupported_points(self):
-        rr=records(10);rr[5]['S850_on']=7.5
-        f,g,comp=process_records(rr,config())
-        self.assertEqual({p['run_order'] for p in comp},{3})
-        self.assertEqual(len(comp),3)
-        self.assertTrue(all(p['P0_mv']==p['P1_ma_mv']==p['P2_sg_mv'] or abs(p['P0_mv']-p['P2_sg_mv'])<1e-10 for p in comp))
+    def test_gate_is_applied_before_hampel_and_filter(self):
+        rr=records();rr[15]['S940_on']=8.5
+        f,g=process_records(rr,config())
+        self.assertIn('WEAK_SIGNAL:940',f[15]['frame_reject_reasons'])
+        self.assertNotIn('SPIKE_CH:940',f[15]['frame_reject_reasons'])
+        self.assertEqual(f[15]['frame_context_status'],'NOT_EVALUATED')
+        self.assertIsNone(f[14]['I850_filtered_mv'])
 
+    def test_sample_boot_and_session_boundaries_never_mix(self):
+        rr=records(10,100,sample='A')+records(10,200,sample='B',start=11)
+        rr+=records(10,300,sample='C',boot='NEW',start=1)
+        f,g=process_records(rr,config())
+        self.assertEqual(len(g),3)
+        for i,expected in enumerate((100,200,300)):
+            self.assertIsNone(f[i*10]['I940_filtered_mv'])
+            self.assertAlmostEqual(f[i*10+3]['I940_filtered_mv'],expected)
 
-class ReferenceTests(unittest.TestCase):
-    def setup_groups(self,level=90):
-        rr=records(sample='W1',kind='WATER_BRACKET')+records(sample='S',level=level,start=31)+records(sample='W2',kind='WATER_BRACKET',start=61)
-        return process_records(rr,config())[1]
+    def test_labels_do_not_influence_output(self):
+        rr=records();f,g=process_records(rr,config())
+        for row in rr:row.update(concentration=999999,sample_type='AIR')
+        a,b=process_records(rr,config())
+        for x,y in zip(f,a):
+            self.assertEqual(x['frame_decision'],y['frame_decision'])
+            self.assertEqual(x['I940_filtered_mv'],y['I940_filtered_mv'])
+        self.assertEqual(g,b)
 
-    def test_absorbance_of_mean_and_zero_not_inferred(self):
-        groups=self.setup_groups();groups[1]['concentration']=0
-        _,a=compute_absorbance(groups,config())
-        self.assertAlmostEqual(a[0]['A940_au'],-math.log10(.9))
-        groups[0]['sample_type']='STANDARD';groups[2]['sample_type']='AIR'
-        _,a=compute_absorbance(groups,config())
-        self.assertTrue(all(x['A940_au'] is None for x in a))
-
-    def test_negative_absorbance_preserved(self):
-        _,a=compute_absorbance(self.setup_groups(110),config())
-        self.assertLess(a[0]['A940_au'],0)
-
-    def test_missing_or_bad_nearest_bracket(self):
-        groups=self.setup_groups()
-        for mutation,expected in [('missing','REFERENCE_MISSING'),('unstable','REFERENCE_UNSTABLE'),('pga','REFERENCE_MISSING')]:
-            gg=copy.deepcopy(groups)
-            if mutation=='missing':gg.pop()
-            elif mutation=='unstable':gg[2]['group_decision']='REMEASURE'
-            else:gg[2]['pga_mv']=4096
-            _,a=compute_absorbance(gg,config())
-            with self.subTest(case=mutation):self.assertIn(expected,a[0]['calculation_flags'])
-
-    def test_invalid_intensity_and_i0_not_clipped(self):
-        for target in ('sample','reference'):
-            groups=self.setup_groups()
-            groups[1 if target=='sample' else 0]['I940_mean_mv']=0
-            _,a=compute_absorbance(groups,config())
-            self.assertIsNone(a[0]['A940_au']);self.assertEqual(a[0]['calculation_decision'],'REMEASURE')
-
-    def test_bracket_drift_and_disabled_interpolation(self):
-        groups=self.setup_groups();groups[2]['I940_mean_mv']=110
-        _,a=compute_absorbance(groups,config());self.assertIn('REFERENCE_UNSTABLE',a[0]['calculation_flags'])
-        c=config();c['reference']['interpolation_enabled']=False
-        _,a=compute_absorbance(self.setup_groups(),c)
-        self.assertIn('INTERPOLATION_NOT_ENABLED',a[0]['calculation_flags'])
-
-    def test_conditional_uncertainty(self):
-        groups=self.setup_groups()
-        for g in groups:
-            for ch in ('850','940','1050'):g[f'I{ch}_u_repeat_conditional_mv']=0.1
-        refs,a=compute_absorbance(groups,config())
-        self.assertGreater(a[0]['u_A940_conditional_au'],0)
-        groups[0]['I940_u_repeat_conditional_mv']=None
-        _,a=compute_absorbance(groups,config());self.assertIsNone(a[0]['u_A940_conditional_au'])
+    def test_sd_and_cv_use_unsmoothed_values(self):
+        rr=records()
+        for i,row in enumerate(rr):
+            for ch in CHANNELS:row[f'S{ch}_on']+=(-.5 if i%2 else .5)
+        f,g=process_records(rr,config())
+        self.assertAlmostEqual(g[0]['I940_sd_mv'],np.std([r['I940_mv'] for r in f],ddof=1))
+        self.assertGreater(g[0]['I940_sd_mv'],np.std([r['I940_filtered_mv'] for r in f if r['I940_filtered_mv'] is not None],ddof=1))
 
 
 class IntegrationTests(unittest.TestCase):
-    def test_run_immutable_and_cannot_overwrite(self):
+    def test_run_immutable_outputs_hashes_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as td:
-            td=Path(td);raw=td/'raw.csv';cfg=td/'config.json';out=td/'out'
+            td=Path(td);raw=td/'r.csv';cfg=td/'c.json';out=td/'out'
             write_csv(raw,records(),V2_COLUMNS);write_json(cfg,config());before=sha256(raw)
-            *_,manifest=run(raw,cfg,out)
-            self.assertEqual(before,sha256(raw));self.assertEqual(manifest['counts']['groups_accepted'],1)
-            self.assertTrue((out/'frame_qc.csv').is_file());self.assertTrue((out/'manifest.json').is_file())
-            with self.assertRaises(FileExistsError):run(raw,cfg,out)
-            with self.assertRaises(ValueError):run(raw,cfg,td/'real',data_source='real')
+            f,g,m=run(raw,cfg,out,'simulation')
+            self.assertEqual(sha256(raw),before);self.assertEqual(m['counts']['groups_accepted'],1)
+            self.assertEqual(m['counts']['clean_dataset.csv'],28)
+            self.assertEqual(m['counts']['rejected_log.csv'],2)
+            self.assertEqual(m['counts']['frame_reject'],0)
+            for name,digest in m['output_sha256'].items():self.assertEqual(sha256(out/name),digest)
+            with self.assertRaises(FileExistsError):run(raw,cfg,out,'simulation')
+            self.assertFalse((out/'absorbance_summary.csv').exists())
+            self.assertFalse(m['scientifically_validated'])
+            # Explicit reanalysis can retain old acquisition metadata without importing old QC logic.
+            original=config();original['config_version']='older-acquisition'
+            write_json(td/'original.json',original)
+            rr=records()
+            for row in rr:row['config_version']=original['config_version']
+            write_csv(td/'old.csv',rr,V2_COLUMNS)
+            _,gg,_=run(td/'old.csv',cfg,td/'reanalyzed','real',acquisition_config_path=td/'original.json')
+            self.assertEqual(gg[0]['group_decision'],'ACCEPTED')
+            del original['config_version'];write_json(td/'original.json',original)
+            with self.assertRaisesRegex(ValueError,'config_version'):
+                run(td/'old.csv',cfg,td/'bad-reanalysis','real',acquisition_config_path=td/'original.json')
 
-    def test_invalid_record_count_affects_group(self):
-        with tempfile.TemporaryDirectory() as td:
-            p=Path(td)/'r.csv';rr=records();bad=copy.deepcopy(rr[15]);bad['S850_on']='NaN';rr[15]=bad
-            write_csv(p,rr,V2_COLUMNS);valid,invalid=read_csv(p)
-            _,g,_=process_records(valid,config(),invalid)
-            self.assertEqual(g[0]['n_raw'],30);self.assertIn('INVALID_RECORDS_IN_GROUP',g[0]['group_qc_flags'])
+    def test_all_rejected_and_empty_output_headers(self):
+        from nir_pipeline.output_schema import COLUMNS
+        for rr in ([],records(level=1)):
+            with tempfile.TemporaryDirectory() as td:
+                td=Path(td);write_csv(td/'r.csv',rr,V2_COLUMNS);write_json(td/'c.json',config())
+                f,g,m=run(td/'r.csv',td/'c.json',td/'out','real')
+                self.assertEqual(m['counts']['clean_dataset.csv'],0)
+                for name,columns in COLUMNS.items():
+                    with (td/'out'/name).open() as stream:self.assertEqual(next(csv.reader(stream)),columns)
 
-    def test_import_has_no_file_or_print_side_effect(self):
+    def test_invalid_records_count_and_missing_metadata_fail_closed(self):
+        for malformed in (False,True):
+            with tempfile.TemporaryDirectory() as td:
+                p=Path(td)/'r.csv';rr=records()
+                if not malformed:rr[15]['S850_on']='NaN'
+                write_csv(p,rr,V2_COLUMNS)
+                if malformed:p.write_text(p.read_text()+'broken,csv\n')
+                good,bad=read_csv(p);f,g=process_records(good,config(),bad)
+                self.assertEqual(g[0]['group_decision'],'REMEASURE')
+                self.assertFalse(any(r['accepted_for_analysis'] for r in f))
+                self.assertIn('INVALID_RECORDS_UNASSIGNED' if malformed else 'INVALID_RECORDS_IN_GROUP',g[0]['group_qc_flags'])
+
+    def test_import_without_io_or_print(self):
         with tempfile.TemporaryDirectory() as td:
             env={**os.environ,'PYTHONPATH':str(ROOT),'PYTHONDONTWRITEBYTECODE':'1'}
             p=subprocess.run([sys.executable,'-c','import signal_processing, serial_logger, generate_fake_data'],cwd=td,env=env,capture_output=True,text=True)
             self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(p.stdout,'');self.assertEqual(list(Path(td).iterdir()),[])
 
-    def test_simulation_reproducible_and_truth_separate(self):
+    def test_simulation_repeatable_and_truth_never_consumed(self):
         a,t=simulate(config(),1,10);b,u=simulate(config(),1,10)
         self.assertEqual(a,b);self.assertEqual(t,u)
         self.assertNotIn('scenario',a[0]);self.assertNotIn('I850_true_mv',a[0])
+        self.assertTrue(all(r['concentration']==0 for r in a))
+        for bad in (float('nan'),float('inf'),-1):
+            with self.assertRaises(ValueError):simulate(config(),noise_scale=bad)
+
+    def test_each_scripted_fault_is_rejected_at_the_right_scope(self):
+        rr,truth=simulate(config(),42,30);f,g=process_records(rr,config())
+        labels={t['sample_id']:t['scenario'] for t in truth}
+        unstable={'step_motion','led_drift','temp_trend','ambient_constant','dark_drift','weak','saturation','ambient_light','temperature_high','sensor_stale','bubble_step','bubble_transient'}
+        for group in g:
+            scenario=labels[group['sample_id']]
+            self.assertEqual(group['group_decision']=='REMEASURE',scenario in unstable,scenario)
+        for row,t in zip(f,truth):
+            if t['expected_frame_fault']:self.assertEqual(row['frame_decision'],'REJECT',t['scenario'])
+
+    def test_compare_common_support_and_reduces_stationary_noise(self):
+        from scripts.compare_filters import compare
+        metrics,report=compare(config(),range(1000,1003),n=30)
+        for scenario in {r['scenario'] for r in metrics}:
+            group=[r for r in metrics if r['seed']==1000 and r['scenario']==scenario]
+            self.assertEqual(len({r['n_common'] for r in group}),1)
+        self.assertEqual(report['recommended_for_stationary_simulation'],'moving_average')
+        self.assertLess(report['stable_rmse_mv']['moving_average'],report['stable_rmse_mv']['none'])
+        weak=[r for r in metrics if r['scenario']=='weak']
+        self.assertTrue(all(r['rmse_mv'] is None and r['n_common']==0 for r in weak))
+
+    @unittest.skipUnless(__import__('shutil').which('g++'),'g++ unavailable')
+    def test_native_firmware_contract(self):
+        from nir_pipeline.schema import parse_record
+        with tempfile.TemporaryDirectory() as td:
+            binary=Path(td)/'protocol'
+            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'firmware/include'),
+                            str(ROOT/'firmware/test/native/protocol_test.cpp'),'-o',str(binary)],check=True,capture_output=True)
+            result=subprocess.run([str(binary)],text=True,check=True,capture_output=True)
+            r=parse_record(result.stdout.strip().split(',')+['2026-10-18T00:00:00+00:00'])
+            self.assertEqual(r['dev_ts_ms'],1000);self.assertEqual(r['run_order'],1)
+            self.assertFalse(physical_gate(r,config())['frame_reject_reasons'])
 
 
 if __name__=='__main__':unittest.main()

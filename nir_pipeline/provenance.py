@@ -28,7 +28,7 @@ def write_csv(path, records, columns=None):
 
 def environment():
     result={"python":platform.python_version()}
-    for name in ("numpy","pandas","scipy","matplotlib","pyserial"):
+    for name in ("numpy","scipy","matplotlib","pyserial"):
         try: result[name]=importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError: result[name]=None
     return result
@@ -40,7 +40,11 @@ def code_identity():
     try:
         revision=subprocess.run(["git","rev-parse","HEAD"],cwd=root,text=True,capture_output=True,check=True).stdout.strip()
     except (subprocess.SubprocessError,FileNotFoundError): revision=None
-    return {"git_commit":revision,"source_sha256":{str(p.relative_to(root)):sha256(p) for p in files}}
+    contracts=sorted(list((root/'schemas').glob('*.json'))+[root/'requirements.txt']+
+        list((root/'firmware/include').glob('*.h'))+list((root/'firmware/src').glob('*.cpp'))+
+        list((root/'firmware').glob('*.ini')))
+    return {"git_commit":revision,"source_sha256":{str(p.relative_to(root)):sha256(p) for p in files},
+        "contract_sha256":{str(p.relative_to(root)):sha256(p) for p in contracts}}
 
 
 def utc_now():

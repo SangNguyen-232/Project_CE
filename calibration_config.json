@@ -1,16 +1,16 @@
 {
   "schema_version": 2,
-  "config_version": "2.0.0-trial",
-  "qc_registry_version": "2.0.0",
+  "config_version": "3.1.0-mapping-trial",
+  "qc_registry_version": "3.1.0",
   "status": "PROVISIONAL",
   "hardware": {
     "revision": "UNVERIFIED",
     "pga_mv": 2048,
     "adc_rate_sps": 128,
     "led_current_ma": {
-      "850": 20.0,
-      "940": 20.0,
-      "1050": 20.0
+      "850": 50.0,
+      "940": 50.0,
+      "1050": 50.0
     },
     "tsl_gain": "25X_MED",
     "tsl_integration_ms": 100,
@@ -55,7 +55,37 @@
     "tolerance_c": 1.0,
     "max_age_ms": 1000,
     "max_slope_c_per_s": 0.05,
-    "compensation_enabled": false
+    "compensation_enabled": false,
+    "model": {
+      "status": "UNAVAILABLE",
+      "source_sha256": "NONE",
+      "min_c": 24.0,
+      "max_c": 26.0,
+      "alpha_per_c": {
+        "850": 0.0,
+        "940": 0.0,
+        "1050": 0.0
+      }
+    }
+  },
+  "optical_reference": {
+    "enabled": false,
+    "status": "UNAVAILABLE",
+    "reference_id": "NONE",
+    "source_sha256": "NONE",
+    "baseline_mv": {
+      "850": 300.0,
+      "940": 300.0,
+      "1050": 300.0
+    },
+    "max_deviation_fraction": 0.02
+  },
+  "mains": {
+    "fundamental_hz": 50.0,
+    "harmonics": 3,
+    "min_cycles": 10,
+    "max_gap_fraction": 0.2,
+    "max_relative_rms": 0.02
   },
   "ambient": {
     "baseline_ch0": 12,
@@ -67,16 +97,7 @@
   },
   "hampel": {
     "window": 5,
-    "k": 3.0,
-    "global_candidate_k": 3.5
-  },
-  "shadow": {
-    "min_n": 5,
-    "common_mode_log_limit": 0.02,
-    "ratio_log_limit": 0.02,
-    "k_common": 3.5,
-    "k_ratio": 4.0,
-    "policy": "warn"
+    "k": 3.0
   },
   "group_qc": {
     "min_valid": 8,
@@ -86,21 +107,12 @@
     "max_cv_percent": 2.0,
     "cadence_ms": 500,
     "cadence_tolerance_fraction": 0.1,
-    "max_abs_lag1": 0.4
+    "min_filtered": 3
   },
-  "reference": {
-    "interpolation_enabled": true,
-    "max_gap_ms": 3600000,
-    "max_drift_fraction": 0.02,
-    "interpolation_uncertainty_fraction": 0.002
-  },
-  "comparators": {
+  "filter": {
+    "method": "moving_average",
     "ma_window": 3,
     "sg_window": 5,
     "sg_polyorder": 2
-  },
-  "calibration": {
-    "noise_profile": "noise_profile.json",
-    "source": "ASSUMED_NOT_EMPIRICAL"
   }
 }

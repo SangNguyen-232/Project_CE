@@ -1,4 +1,4 @@
-"""Single-pass detectors and comparators. No resampling or hidden interpolation."""
+"""Temporal filters on contiguous frames; no gap filling or edge padding."""
 import numpy as np
 from scipy.signal import savgol_filter
 from scipy.stats import theilslopes
@@ -14,7 +14,9 @@ def contiguous_segments(rows, usable, cadence_ms, tolerance):
         if current:
             previous=rows[current[-1]]
             dt=row["dev_ts_ms"]-previous["dev_ts_ms"]
-            if row["run_order"] != previous["run_order"]+1 or abs(dt-cadence_ms)>cadence_ms*tolerance:
+            source_gap = ("source_line" in row and "source_line" in previous and
+                          row["source_line"] != previous["source_line"]+1)
+            if source_gap or row["run_order"] != previous["run_order"]+1 or abs(dt-cadence_ms)>cadence_ms*tolerance:
                 segments.append(current); current=[]
         current.append(i)
     if current: segments.append(current)
@@ -39,26 +41,24 @@ def robust_slope(times_ms, values):
     return float(theilslopes(values,times)[0]) if len(values)>=3 and np.ptp(times)>0 else 0.0
 
 
-def lag1(values):
-    x=np.asarray(values,dtype=float)
-    if len(x)<4 or np.std(x[:-1])<1e-12 or np.std(x[1:])<1e-12: return 0.0
-    return float(np.corrcoef(x[:-1],x[1:])[0,1])
-
-
-def compare_segments(rows, valid, config):
-    """Same eligible interior positions for P0/MA/SG. Unsupported points stay absent."""
-    g=config["group_qc"]; c=config["comparators"]
+def filter_segments(rows, valid, config, method=None):
+    """Return a (frame, channel) array. NaN means no complete window, never zero."""
+    g=config["group_qc"]; c=config["filter"]
+    method = method or c["method"]
+    if method not in {"none", "moving_average", "savgol"}:
+        raise ValueError("Unknown temporal filter")
     segments=contiguous_segments(rows,valid,g["cadence_ms"],g["cadence_tolerance_fraction"])
-    outputs=[]
-    width=max(c["ma_window"],c["sg_window"]); margin=width//2
+    outputs=np.full((len(rows),3),np.nan)
+    width=1 if method=="none" else c["ma_window"] if method=="moving_average" else c["sg_window"]
+    margin=width//2
     for idx in segments:
         if len(idx)<width: continue
-        for ch in ("850","940","1050"):
-            x=np.array([rows[i][f"I{ch}_mv"] for i in idx])
-            ma=np.convolve(x,np.ones(c["ma_window"])/c["ma_window"],mode="same")
-            sg=savgol_filter(x,c["sg_window"],c["sg_polyorder"],mode="interp")
-            # A common interior mask eliminates unequal endpoint support.
+        for column,ch in enumerate(("850","940","1050")):
+            x=np.array([rows[i].get(f"I{ch}_input_mv",rows[i][f"I{ch}_mv"]) for i in idx])
+            if method=="none": y=x
+            elif method=="moving_average": y=np.convolve(x,np.ones(width)/width,mode="same")
+            else: y=savgol_filter(x,width,c["sg_polyorder"],mode="interp")
+            # Exclude every endpoint value influenced by padding/extrapolation.
             for pos in range(margin,len(idx)-margin):
-                outputs.append({"group_id":rows[idx[pos]]["group_id"],"run_order":rows[idx[pos]]["run_order"],
-                    "channel":ch,"P0_mv":float(x[pos]),"P1_ma_mv":float(ma[pos]),"P2_sg_mv":float(sg[pos])})
+                outputs[idx[pos],column]=float(y[pos])
     return outputs

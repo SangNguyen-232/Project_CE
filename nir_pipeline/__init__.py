@@ -1,3 +1,2 @@
-"""NIR processing v2. Importing this package performs no I/O."""
-
-__version__ = "2.0.0"
+"""NIR signal quality checks and temporal denoising."""
+__version__ = "3.1.0"

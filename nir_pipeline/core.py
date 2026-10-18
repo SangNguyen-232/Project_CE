@@ -1,11 +1,10 @@
-"""P0: immutable optical observations -> frame masks -> group QC -> raw valid mean."""
-import math
+"""Dark correction, physical rejection, Hampel detection and temporal denoising."""
 import numpy as np
 from .schema import CHANNELS
-from .signals import contiguous_segments, hampel_mask, robust_slope, lag1, compare_segments
+from .signals import contiguous_segments, hampel_mask, robust_slope, filter_segments
 
 
-def physical_gate(record, config):
+def physical_gate(record, config, acquisition_config_version=None):
     r=dict(record)
     flags={c:[] for c in CHANNELS}; reasons=[]
     def fail(name, ch=None):
@@ -13,7 +12,7 @@ def physical_gate(record, config):
         label=f"{name}:{ch}" if ch else name
         if label not in reasons: reasons.append(label)
     hw=config["hardware"]; temp=config["temperature"]; amb=config["ambient"]
-    if r["pga_mv"] != hw["pga_mv"] or r["config_version"] != config["config_version"]:
+    if r["pga_mv"] != hw["pga_mv"] or r["config_version"] != (acquisition_config_version or config["config_version"]):
         fail("CONFIG_MISMATCH")
     if r["tsl2591_gain"] != hw["tsl_gain"] or r["tsl2591_integration_ms"] != hw["tsl_integration_ms"]:
         fail("CONFIG_MISMATCH")
@@ -22,12 +21,13 @@ def physical_gate(record, config):
         on,pre,post=(r[f"S{c}_{p}"] for p in ("on","dark_pre","dark_post"))
         dark=(pre+post)/2; intensity=on-dark
         r[f"D{c}_mv"]=dark; r[f"I{c}_mv"]=intensity
-        if on>v["saturation_mv"] or max(on,pre,post)>=r["pga_mv"]:
+        if max(on,pre,post)>=v["saturation_mv"] or max(on,pre,post)>=r["pga_mv"]:
             fail("SATURATION",c)
         if min(pre,post)<0: fail("INVALID_OPTICAL",c)
         if intensity<=0 or intensity<v["weak_min_mv"]: fail("WEAK_SIGNAL",c)
         if abs(post-pre)>v["dark_drift_mv"]: fail("DARK_DRIFT",c)
-        if dark-v["dark_baseline_mv"]>v["dark_excess_mv"]: fail("DARK_EXCESS",c)
+        if dark-v["dark_baseline_mv"]>v["dark_excess_mv"]:
+            fail("DARK_EXCESS",c); fail("AMBIENT_LEAK",c)
     if r["tmp117_status"] != "OK" or r["tsl2591_status"] != "OK": fail("SENSOR_FAULT")
     if r["tmp117_age_ms"]>temp["max_age_ms"]: fail("TEMP_STALE")
     if not temp["min_c"]<=r["tmp117_temp_c"]<=temp["max_c"] or abs(r["tmp117_temp_c"]-temp["reference_c"])>temp["tolerance_c"]:
@@ -37,161 +37,139 @@ def physical_gate(record, config):
     if (r["tsl2591_ch0_raw"]-amb["baseline_ch0"]>amb["max_delta_ch0"] or
         r["tsl2591_ch1_raw"]-amb["baseline_ch1"]>amb["max_delta_ch1"] or r["tsl2591_lux"]>amb["max_lux"]):
         fail("AMBIENT_EXCESS")
-    r.update(channel_flags=flags,frame_reject_reasons=reasons,frame_warning_flags=list(r.get("acquisition_warning_flags",[])),
+        fail("AMBIENT_LEAK")
+    model=temp['model']
+    r['temperature_correction_status']='DISABLED'
+    for c in CHANNELS:
+        r[f'I{c}_temperature_corrected_mv']=None
+        r[f'I{c}_input_mv']=r[f'I{c}_mv']
+    if temp['compensation_enabled']:
+        r['temperature_correction_status']='NOT_APPLIED_REJECTED_INPUT'
+        if not model['min_c']<=r['tmp117_temp_c']<=model['max_c']:
+            fail('TEMP_MODEL_OUT_OF_RANGE');r['temperature_correction_status']='OUTSIDE_MODEL_RANGE'
+        elif not reasons:
+            r['temperature_correction_status']='APPLIED_'+model['status']
+            for c in CHANNELS:
+                corrected=r[f'I{c}_mv']/(1+model['alpha_per_c'][c]*(r['tmp117_temp_c']-temp['reference_c']))
+                r[f'I{c}_temperature_corrected_mv']=corrected
+                r[f'I{c}_input_mv']=corrected
+    warnings=list(r.get('acquisition_warning_flags',[]))
+    if not config['optical_reference']['enabled']:warnings.append('OPTICAL_BASELINE_NOT_CONFIGURED')
+    warnings.append('MAINS_NOT_IDENTIFIABLE_FROM_FRAME_CSV')
+    r.update(channel_flags=flags,frame_reject_reasons=reasons,frame_warning_flags=warnings,
              frame_context_status="NOT_EVALUATED",qc_registry_version=config["qc_registry_version"])
     return r
 
-
-def _add_warning(row,name):
-    if name not in row["frame_warning_flags"]: row["frame_warning_flags"].append(name)
-
-
-def detect_group(rows,config):
-    """Detect once on gate-valid contiguous raw segments; never compress a gap."""
-    gate_valid=np.array([not r["frame_reject_reasons"] for r in rows])
-    g=config["group_qc"]; h=config["hampel"]; shadow=config["shadow"]
-    context=np.zeros(len(rows),dtype=bool)
-    segments=contiguous_segments(rows,gate_valid,g["cadence_ms"],g["cadence_tolerance_fraction"])
-    for idx in segments:
-        for c in CHANNELS:
-            x=np.array([rows[i][f"I{c}_mv"] for i in idx])
-            mask,ctx=hampel_mask(x,h["window"],h["k"],config["channels"][c]["noise_floor_mv"])
-            for pos,i in enumerate(idx):
-                context[i]|=ctx[pos]
+def detect_group(rows, config):
+    """One Hampel pass per channel; a rejected channel rejects the whole frame."""
+    gate = np.array([not row['frame_reject_reasons'] for row in rows])
+    context = np.zeros(len(rows), dtype=bool)
+    g, h = config['group_qc'], config['hampel']
+    for idx in contiguous_segments(rows, gate, g['cadence_ms'], g['cadence_tolerance_fraction']):
+        for ch in CHANNELS:
+            x = [rows[i][f'I{ch}_input_mv'] for i in idx]
+            mask, supported = hampel_mask(x, h['window'], h['k'], config['channels'][ch]['noise_floor_mv'])
+            for pos, i in enumerate(idx):
+                context[i] |= supported[pos]
                 if mask[pos]:
-                    rows[i]["channel_flags"][c].append("SPIKE_CH")
-                    rows[i]["frame_reject_reasons"].append(f"SPIKE_CH:{c}")
-    for i,r in enumerate(rows):
-        r["frame_context_status"]=("FULL_CONTEXT" if context[i] else "INSUFFICIENT_CONTEXT") if gate_valid[i] else "NOT_EVALUATED"
-    indices=np.flatnonzero(gate_valid)
-    if len(indices)>=shadow["min_n"]:
-        x=np.array([[rows[i][f"I{c}_mv"] for c in CHANNELS] for i in indices])
-        # Gate-valid intensities are strictly positive. No clipping before log.
-        logs=np.log(x); centers=np.median(logs,axis=0)
-        common=np.mean(logs-centers,axis=1)
-        ratios=np.column_stack([logs[:,0]-logs[:,1],logs[:,2]-logs[:,1]])
-        ratio_residual=ratios-np.median(ratios,axis=0)
-        ratio_delta=np.max(np.abs(ratio_residual),axis=1)
-        log_floor=np.array([config["channels"][c]["noise_floor_mv"] for c in CHANNELS])/np.exp(centers)
-        scales=np.maximum(1.4826*np.median(np.abs(logs-centers),axis=0),log_floor)
-        standardized=np.clip((logs-centers)/scales,-3,3)
-        if np.all(np.std(standardized,axis=0)>1e-12):
-            corr=np.corrcoef(standardized,rowvar=False)
-        else: corr=np.eye(3)
-        # Provisional robust shrinkage: record diagnostics, never promote to reject.
-        covariance=np.diag(scales)@(0.8*corr+0.2*np.eye(3))@np.diag(scales)
-        common_z=common/math.sqrt(float(np.sum(covariance))/9)
-        transform=np.array([[1,-1,0],[0,-1,1]])
-        ratio_covariance=transform@covariance@transform.T
-        ratio_z=np.sqrt(np.maximum(0,np.einsum('ij,jk,ik->i',ratio_residual,np.linalg.pinv(ratio_covariance),ratio_residual)))
-        for pos,i in enumerate(indices):
-            rows[i]["common_mode_log"]=float(common[pos]); rows[i]["ratio_delta_log"]=float(ratio_delta[pos])
-            rows[i]["common_mode_z"]=float(common_z[pos]);rows[i]["ratio_mahalanobis"]=float(ratio_z[pos])
-            if abs(common[pos])>shadow["common_mode_log_limit"] and abs(common_z[pos])>shadow["k_common"]: _add_warning(rows[i],"COMMON_MODE_CANDIDATE")
-            if ratio_delta[pos]>shadow["ratio_log_limit"] and ratio_z[pos]>shadow["k_ratio"]: _add_warning(rows[i],"RATIO_ANOMALY_CANDIDATE")
-        for col,c in enumerate(CHANNELS):
-            median=float(np.median(x[:,col])); mad=float(np.median(np.abs(x[:,col]-median)))
-            scale=max(1.4826*mad,config["channels"][c]["noise_floor_mv"])
-            for pos,i in enumerate(indices):
-                if not context[i] and abs(x[pos,col]-median)>h["global_candidate_k"]*scale:
-                    _add_warning(rows[i],f"GLOBAL_OUTLIER_CANDIDATE:{c}")
-    return gate_valid,context
+                    rows[i]['channel_flags'][ch].append('SPIKE_CH')
+                    rows[i]['frame_reject_reasons'].append(f'SPIKE_CH:{ch}')
+    for i, row in enumerate(rows):
+        row['frame_context_status'] = ('FULL_CONTEXT' if context[i] else 'INSUFFICIENT_CONTEXT') if gate[i] else 'NOT_EVALUATED'
+    return gate, context
 
 
-def summarize_group(rows,config,gate_valid,context,invalid_count=0):
-    g=config["group_qc"]; valid=np.array([not r["frame_reject_reasons"] for r in rows])
-    first=rows[0]; n=int(valid.sum()); n_raw=len(rows)+invalid_count
-    fraction=(n_raw-n)/n_raw; flags=[]
-    def flag(name):
-        if name not in flags: flags.append(name)
-    if n<g["min_valid"]: flag("LOW_N_VALID")
-    if fraction>g["max_reject_fraction"]: flag("HIGH_REJECT_RATE")
-    coverage=float(context.sum()/gate_valid.sum()) if gate_valid.sum() else 0.0
-    if coverage<g["min_context_coverage"]: flag("LOW_DETECTION_COVERAGE")
-    if invalid_count: flag("INVALID_RECORDS_IN_GROUP")
-    result={k:first[k] for k in ("session_id","batch_id","boot_id","sample_id","sample_type","cuvette_id",
-                                  "pga_mv","config_version","fw_version","tsl2591_gain","tsl2591_integration_ms","concentration")}
-    result.update(group_id=first["group_id"],n_raw=n_raw,n_valid=n,reject_fraction=fraction,
-        detection_coverage=coverage,start_ms=first["dev_ts_ms"],end_ms=rows[-1]["dev_ts_ms"],
-        time_ms=(first["dev_ts_ms"]+rows[-1]["dev_ts_ms"])/2)
-    gate_indices=np.flatnonzero(gate_valid); valid_indices=np.flatnonzero(valid)
-    if len(gate_indices)>=3:
-        times=[rows[i]["dev_ts_ms"] for i in gate_indices]
-        temperatures=[rows[i]["tmp117_temp_c"] for i in gate_indices]
-        result["temp_slope_c_per_s"]=robust_slope(times,temperatures)
-        if abs(result["temp_slope_c_per_s"])>config["temperature"]["max_slope_c_per_s"]: flag("TEMP_TREND")
-    for c in CHANNELS:
-        values=np.array([rows[i][f"I{c}_mv"] for i in valid_indices])
-        mean=float(np.mean(values)) if n else None
-        sd=float(np.std(values,ddof=1)) if n>=2 else None
-        median=float(np.median(values)) if n else None
-        mad=float(np.median(np.abs(values-median))) if n else None
-        cv=sd/abs(mean)*100 if sd is not None and mean and abs(mean)>=config["channels"][c]["weak_min_mv"] else None
-        # SD/sqrt(n) is reported only as an explicitly conditional diagnostic.
-        ac=lag1(values)
-        cadence_ok=all(rows[b]["run_order"]==rows[a]["run_order"]+1 and
-                       abs(rows[b]["dev_ts_ms"]-rows[a]["dev_ts_ms"]-g["cadence_ms"])<=g["cadence_ms"]*g["cadence_tolerance_fraction"]
-                       for a,b in zip(valid_indices,valid_indices[1:]))
-        independent_diagnostic=n>=4 and cadence_ok and abs(ac)<=g["max_abs_lag1"]
-        for key,value in {"mean_mv":mean,"sd_mv":sd,"median_mv":median,"mad_mv":mad,"cv_percent":cv,
-                          "lag1":ac,"u_repeat_conditional_mv":sd/math.sqrt(n) if sd is not None and independent_diagnostic else None}.items():
-            result[f"I{c}_{key}"]=value
-        if not independent_diagnostic: result[f"I{c}_uncertainty_flag"]="INDEPENDENCE_NOT_ESTABLISHED"
-        else: result[f"I{c}_uncertainty_flag"]="IID_APPROXIMATION_NOT_FULL_UNCERTAINTY"
-        if cv is not None and cv>g["max_cv_percent"]: flag("UNSTABLE_GROUP")
-        if len(gate_indices)>=3:
-            times=[rows[i]["dev_ts_ms"] for i in gate_indices]
-            raw_values=[rows[i][f"I{c}_mv"] for i in gate_indices]
-            slope=robust_slope(times,raw_values)
-            scale=max(abs(float(np.median(raw_values))),config["channels"][c]["weak_min_mv"])
-            trend=abs(slope)*(max(times)-min(times))/1000/scale
-            result[f"I{c}_trend_fraction"]=float(trend)
-            # Also test sustained endpoint shifts; only a warning requiring remeasurement,
-            # not an attempted diagnosis of motion or a detrending operation.
-            block=max(1,len(raw_values)//3)
-            endpoint=abs(float(np.median(raw_values[-block:]))-float(np.median(raw_values[:block])))/scale
-            result[f"I{c}_endpoint_fraction"]=endpoint
-            if max(trend,endpoint)>g["max_trend_fraction"]: flag("TREND")
-    result["group_qc_flags"]=flags
-    result["group_decision"]="REMEASURE" if flags else "ACCEPTED"
-    result["parameter_status"]=config["status"]
-    return result,valid
+def summarize_group(rows, config, gate, context, invalid_count=0, unassigned_invalid=False):
+    """QC uses unsmoothed observations, so smoothing cannot rescue a bad group."""
+    g = config['group_qc']
+    valid = np.array([not r['frame_reject_reasons'] for r in rows])
+    filtered = filter_segments(rows, valid, config)
+    supported = np.all(np.isfinite(filtered), axis=1)
+    first = rows[0]
+    n, total = int(valid.sum()), len(rows)+invalid_count
+    coverage = float(context.sum()/gate.sum()) if gate.any() else 0.0
+    summary = {key: first[key] for key in ('group_id', 'session_id', 'boot_id', 'sample_id')}
+    summary.update(n_raw=total, n_valid=n, n_filtered=int(supported.sum()),
+                   reject_fraction=(total-n)/total, detection_coverage=coverage,
+                   filter_method=config['filter']['method'], parameter_status=config['status'])
+    flags = []
+    ref=config['optical_reference']
+    summary['optical_reference_id']=ref['reference_id'] if ref['enabled'] else None
+    summary['mains_status']='NOT_IDENTIFIABLE_FROM_FRAME_CSV'
+    if n < g['min_valid']: flags.append('LOW_N_VALID')
+    if summary['reject_fraction'] > g['max_reject_fraction']: flags.append('HIGH_REJECT_RATE')
+    if coverage < g['min_context_coverage']: flags.append('LOW_DETECTION_COVERAGE')
+    if summary['n_filtered'] < g['min_filtered']: flags.append('LOW_FILTER_SUPPORT')
+    if invalid_count: flags.append('INVALID_RECORDS_IN_GROUP')
+    if unassigned_invalid: flags.append('INVALID_RECORDS_UNASSIGNED')
+    gate_rows = [r for r, keep in zip(rows, gate) if keep]
+    if len(gate_rows) >= 3:
+        slope = robust_slope([r['dev_ts_ms'] for r in gate_rows], [r['tmp117_temp_c'] for r in gate_rows])
+        summary['temperature_slope_c_per_s'] = slope
+        if abs(slope) > config['temperature']['max_slope_c_per_s']: flags.append('TEMP_TREND')
+    for column, ch in enumerate(CHANNELS):
+        values = np.array([r[f'I{ch}_mv'] for r, keep in zip(rows, valid) if keep])
+        mean = float(np.mean(values)) if n else None
+        sd = float(np.std(values, ddof=1)) if n >= 2 else None
+        cv = 100*sd/abs(mean) if sd is not None and mean else None
+        summary.update({f'I{ch}_mean_mv': mean, f'I{ch}_sd_mv': sd, f'I{ch}_cv_percent': cv,
+                        f'I{ch}_filtered_mean_mv': float(np.mean(filtered[supported,column])) if supported.any() else None})
+        if ref['enabled'] and n:
+            center=float(np.median([r[f'I{ch}_input_mv'] for r,keep in zip(rows,valid) if keep]))
+            deviation=abs(center/ref['baseline_mv'][ch]-1)
+            summary[f'I{ch}_baseline_deviation_fraction']=deviation
+            limit=ref['max_deviation_fraction']
+            if deviation>limit and not np.isclose(deviation,limit,rtol=1e-12,atol=1e-12):
+                flags.append(f'OPTICAL_BASELINE_DEVIATION:{ch}')
+        if cv is not None and cv > g['max_cv_percent']: flags.append(f'UNSTABLE_GROUP:{ch}')
+        if len(gate_rows) >= 3:
+            times = np.array([r['dev_ts_ms'] for r in gate_rows])
+            x = np.array([r[f'I{ch}_mv'] for r in gate_rows])
+            scale = max(abs(float(np.median(x))), config['channels'][ch]['weak_min_mv'])
+            trend = abs(robust_slope(times, x))*(times[-1]-times[0])/1000/scale
+            block = max(1,len(x)//3)
+            endpoint = abs(float(np.median(x[-block:])-np.median(x[:block])))/scale
+            summary[f'I{ch}_trend_fraction'] = float(max(trend,endpoint))
+            if max(trend,endpoint) > g['max_trend_fraction']: flags.append(f'TREND:{ch}')
+    summary['group_qc_flags'] = flags
+    summary['group_decision'] = 'REMEASURE' if flags else 'ACCEPTED'
+    for i, row in enumerate(rows):
+        row.update(frame_decision='KEEP' if valid[i] else 'REJECT',
+                   filter_status='FILTERED' if supported[i] else 'REJECTED_INPUT' if not valid[i] else 'INSUFFICIENT_FILTER_CONTEXT',
+                   group_qc_flags=flags, group_decision=summary['group_decision'],
+                   accepted_for_analysis=bool(supported[i] and not flags))
+        for col, ch in enumerate(CHANNELS):
+            row[f'I{ch}_filtered_mv'] = float(filtered[i,col]) if supported[i] else None
+    return summary
 
 
-def process_records(records,config,invalid_records=None):
-    frames=[]; groups=[]; comparisons=[]
-    invalid_records=invalid_records or []
-    runs=[]
+def process_records(records, config, invalid_records=None, acquisition_config_version=None):
+    """Process contiguous sample groups without reordering or reading simulator truth."""
+    runs = []
     for record in records:
-        key=tuple(record[k] for k in ("session_id","boot_id","sample_id"))
-        if not runs or key!=tuple(runs[-1][0][k] for k in ("session_id","boot_id","sample_id")):
+        key = tuple(record[k] for k in ('session_id','boot_id','sample_id'))
+        if not runs or key != tuple(runs[-1][0][k] for k in ('session_id','boot_id','sample_id')):
             runs.append([])
         runs[-1].append(record)
-    invalid_counts=[0]*len(runs)
-    for bad in invalid_records:
-        key=tuple(bad.get(k+"_hint") for k in ("session_id","boot_id","sample_id"))
-        matches=[i for i,rr in enumerate(runs) if key==tuple(rr[0][k] for k in ("session_id","boot_id","sample_id"))]
-        if matches:
-            line=bad["source_line"]
-            def distance(i):
-                lo=runs[i][0].get("source_line",line);hi=runs[i][-1].get("source_line",line)
-                return max(lo-line,line-hi,0)
-            invalid_counts[min(matches,key=distance)]+=1
-    def complete(block,invalid_count):
-        if not block: return
-        gate,ctx=detect_group(block,config)
-        summary,valid=summarize_group(block,config,gate,ctx,invalid_count)
-        for r,keep in zip(block,valid):
-            r["frame_decision"]="KEEP" if keep else "REJECT"
-            r["group_qc_flags"]=summary["group_qc_flags"]
-            r["group_decision"]=summary["group_decision"]
-            r["accepted_for_analysis"]=bool(keep and summary["group_decision"]=="ACCEPTED")
-        groups.append(summary); comparisons.extend(compare_segments(block,valid,config));frames.extend(block)
-    for rr,count in zip(runs,invalid_counts):
-        block=[]
-        for record in rr:
-            r=physical_gate(record,config)
-            r["group_id"]=f"{record['session_id']}:{record['boot_id']}:{record['sample_id']}:{rr[0]['run_order']}"
-            block.append(r)
-        complete(block,count)
-    return frames,groups,comparisons
+    counts = [0]*len(runs)
+    unassigned = False
+    for bad in invalid_records or []:
+        key = tuple(bad.get(k+'_hint') for k in ('session_id','boot_id','sample_id'))
+        matches = [i for i, rr in enumerate(runs) if key == tuple(rr[0][k] for k in ('session_id','boot_id','sample_id'))]
+        if not matches:
+            unassigned = True
+            continue
+        line = bad['source_line']
+        def distance(i):
+            lo, hi = runs[i][0].get('source_line',line), runs[i][-1].get('source_line',line)
+            return max(lo-line,line-hi,0)
+        counts[min(matches,key=distance)] += 1
+    frames, groups = [], []
+    for rr, count in zip(runs,counts):
+        block = [physical_gate(r,config,acquisition_config_version) for r in rr]
+        for row in block:
+            row['group_id'] = f"{row['session_id']}:{row['boot_id']}:{row['sample_id']}:{rr[0]['run_order']}"
+        gate, context = detect_group(block,config)
+        groups.append(summarize_group(block,config,gate,context,count,unassigned))
+        frames.extend(block)
+    return frames, groups

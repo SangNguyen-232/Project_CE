@@ -1,6 +1,7 @@
 """Versioned CSV contract. Validation never repairs or reorders observations."""
 import csv
 import math
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +18,14 @@ V2_EXTRA = ["schema_version", "config_version", "fw_version", "sample_type", "cu
 V2_COLUMNS = V1_COLUMNS + V2_EXTRA
 WIRE_COLUMNS = V2_COLUMNS[:-1]  # Host adds receipt time, never overwrites device time.
 SAMPLE_TYPES = {"AIR", "WATER_BRACKET", "STANDARD"}
+IDENTIFIER_FIELDS = {"session_id", "batch_id", "sample_id", "cuvette_id", "boot_id"}
+
+
+def validate_identifier(value):
+    """Identifiers are also protocol tokens and components of exported group IDs."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,96}", value):
+        raise SchemaError("INVALID_RECORD: IDs require 1–96 ASCII letters/digits/_.- (no colon)")
+    return value
 INTEGER_FIELDS = {"repetition_id", "tmp117_age_ms", "tsl2591_ch0_raw", "tsl2591_ch1_raw",
                   "tsl2591_integration_ms", "run_order", "pga_mv", "dev_ts_ms"}
 FLOAT_FIELDS = {"concentration", "tmp117_temp_c", "tsl2591_lux"} | {
@@ -59,6 +68,8 @@ def parse_record(values, version=2):
     except ValueError as exc:
         raise SchemaError("INVALID_RECORD: timestamp") from exc
     if version == 2:
+        for name in IDENTIFIER_FIELDS:
+            validate_identifier(record[name])
         if record["schema_version"] != "2" or record["sample_type"] not in SAMPLE_TYPES:
             raise SchemaError("INVALID_RECORD: version/sample_type")
         if record["pga_mv"] not in {2048, 4096}:
@@ -96,7 +107,7 @@ class RecordValidator:
             r["acquisition_warning_flags"]=["ORDER_GAP"] if r["run_order"]>last_order+1 else []
         meta = tuple(r[k] for k in ("session_id", "boot_id", "batch_id", "sample_type", "cuvette_id",
                                     "pga_mv", "fw_version", "config_version", "tsl2591_gain",
-                                    "tsl2591_integration_ms"))
+                                    "tsl2591_integration_ms", "concentration"))
         if r["sample_id"] in self.sample_meta and self.sample_meta[r["sample_id"]] != meta:
             raise SchemaError("INVALID_RECORD: sample_id reused across acquisition metadata")
         previous_boot = self.active_boot.get(r["session_id"])
