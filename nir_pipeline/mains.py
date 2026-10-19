@@ -53,7 +53,8 @@ def harmonic_filter(times_s, values_mv, config):
     remeasure=trend>config['group_qc']['max_trend_fraction']
     if remeasure:flags.append('TREND')
     residual_rms=float(np.sqrt(np.mean((y-design@coef)[~spike]**2)))
-    if residual_rms/max(abs(baseline),1.0)>m['max_relative_rms']:
+    noise_floor=min(c['noise_floor_mv'] for c in config['channels'].values())
+    if residual_rms > max(abs(baseline)*m['max_relative_rms'], noise_floor):
         flags.append('LIGHT_NOISE_RESIDUAL');remeasure=True
     summary={'sampling_hz':float(1/np.median(dt)),'duration_s':span,'n_raw':len(y),'n_valid':int((~spike).sum()),
         'harmonic_amplitudes_mv':amplitudes,'periodic_rms_mv':float(np.sqrt(np.mean(component[~spike]**2))),

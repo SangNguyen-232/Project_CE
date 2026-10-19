@@ -17,7 +17,7 @@
 #define NIR_LED_1050_PIN 48
 #endif
 // Proposed settings: one ADC conversion/phase, 3 ms settling, 128 SPS.
-// E0 must measure noise/timing; averaging/50 Hz rejection is not claimed.
+// Baseline characterization experiment (E0) must measure noise/timing; averaging/50 Hz rejection is not claimed.
 constexpr unsigned SETTLE_MS = 3;
 constexpr unsigned ADS_ADDRESS = 0x48;
 constexpr unsigned TMP_ADDRESS = 0x49;

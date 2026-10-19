@@ -145,6 +145,10 @@ class GateTests(unittest.TestCase):
         r['tsl2591_ch0_raw']=93
         self.assertIn('AMBIENT_EXCESS',physical_gate(r,config())['frame_reject_reasons'])
 
+    def test_abnormally_low_dark_is_rejected(self):
+        r=records(1)[0];r['S850_dark_pre']=1.0;r['S850_dark_post']=1.0
+        self.assertIn('INVALID_OPTICAL:850',physical_gate(r,config())['frame_reject_reasons'])
+
 class AlgorithmTests(unittest.TestCase):
     def test_hampel_full_context_and_zero_mad(self):
         for n in (3,5,10,30):
@@ -153,6 +157,21 @@ class AlgorithmTests(unittest.TestCase):
         x=np.ones(15)*100;x[7]=130
         mask,_=hampel_mask(x,5,3,.5)
         self.assertEqual(np.flatnonzero(mask).tolist(),[7])
+
+    def test_boundary_spikes_are_detected_and_rejected(self):
+        for pos in (0,1,28,29):
+            rr=records(30);rr[pos]['S940_on']+=30.0
+            f,g=process_records(rr,config())
+            self.assertIn('SPIKE_CH:940',f[pos]['frame_reject_reasons'])
+            self.assertEqual(f[pos]['frame_decision'],'REJECT')
+            self.assertFalse(f[pos]['accepted_for_analysis'])
+            self.assertIsNone(f[pos]['I940_filtered_mv'])
+
+    def test_weak_signal_above_gate_with_stationary_noise_accepted(self):
+        rr=records(30,level=10.0)
+        f,g=process_records(rr,config())
+        self.assertEqual(g[0]['group_decision'],'ACCEPTED')
+        self.assertNotIn('UNSTABLE_GROUP:850',g[0]['group_qc_flags'])
 
     def test_single_channel_spike_rejects_vector_without_replacement(self):
         rr=records();rr[15]['S940_on']+=30;before=copy.deepcopy(rr)

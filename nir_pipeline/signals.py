@@ -25,13 +25,26 @@ def contiguous_segments(rows, usable, cadence_ms, tolerance):
 
 def hampel_mask(x, window, k, noise_floor):
     x=np.asarray(x,dtype=float)
-    mask=np.zeros(len(x),dtype=bool); context=np.zeros(len(x),dtype=bool)
+    n=len(x)
+    mask=np.zeros(n,dtype=bool); context=np.zeros(n,dtype=bool)
+    if n==0: return mask,context
     h=window//2
-    for i in range(h,len(x)-h):
+    for i in range(h,n-h):
         w=x[i-h:i+h+1]; center=float(np.median(w))
         scale=max(1.4826*float(np.median(np.abs(w-center))),noise_floor)
         context[i]=True
         mask[i]=abs(x[i]-center)>k*scale
+    for i in range(n):
+        if context[i]: continue
+        avail_h=min(i,n-1-i)
+        if avail_h>=1:
+            w=x[i-avail_h:i+avail_h+1]; center=float(np.median(w))
+            scale=max(1.4826*float(np.median(np.abs(w-center))),noise_floor)
+            mask[i]=abs(x[i]-center)>k*scale
+        elif n>=3:
+            center=float(np.median(x))
+            scale=max(1.4826*float(np.median(np.abs(x-center))),noise_floor)
+            mask[i]=abs(x[i]-center)>k*scale
     return mask,context
 
 

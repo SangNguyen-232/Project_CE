@@ -23,7 +23,7 @@ def physical_gate(record, config, acquisition_config_version=None):
         r[f"D{c}_mv"]=dark; r[f"I{c}_mv"]=intensity
         if max(on,pre,post)>=v["saturation_mv"] or max(on,pre,post)>=r["pga_mv"]:
             fail("SATURATION",c)
-        if min(pre,post)<0: fail("INVALID_OPTICAL",c)
+        if min(pre,post)<0 or (v["dark_baseline_mv"] - dark > v["dark_excess_mv"]): fail("INVALID_OPTICAL",c)
         if intensity<=0 or intensity<v["weak_min_mv"]: fail("WEAK_SIGNAL",c)
         if abs(post-pre)>v["dark_drift_mv"]: fail("DARK_DRIFT",c)
         if dark-v["dark_baseline_mv"]>v["dark_excess_mv"]:
@@ -121,10 +121,12 @@ def summarize_group(rows, config, gate, context, invalid_count=0, unassigned_inv
             limit=ref['max_deviation_fraction']
             if deviation>limit and not np.isclose(deviation,limit,rtol=1e-12,atol=1e-12):
                 flags.append(f'OPTICAL_BASELINE_DEVIATION:{ch}')
-        if cv is not None and cv > g['max_cv_percent']: flags.append(f'UNSTABLE_GROUP:{ch}')
+        if cv is not None and cv > g['max_cv_percent']:
+            if sd is None or sd > config['channels'][ch]['noise_floor_mv']:
+                flags.append(f'UNSTABLE_GROUP:{ch}')
         if len(gate_rows) >= 3:
             times = np.array([r['dev_ts_ms'] for r in gate_rows])
-            x = np.array([r[f'I{ch}_mv'] for r in gate_rows])
+            x = np.array([r.get(f'I{ch}_input_mv', r[f'I{ch}_mv']) for r in gate_rows])
             scale = max(abs(float(np.median(x))), config['channels'][ch]['weak_min_mv'])
             trend = abs(robust_slope(times, x))*(times[-1]-times[0])/1000/scale
             block = max(1,len(x)//3)

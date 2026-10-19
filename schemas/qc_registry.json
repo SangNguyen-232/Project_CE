@@ -37,7 +37,7 @@
     "INVALID_RECORDS_UNASSIGNED",
     "OPTICAL_BASELINE_DEVIATION:channel"
   ],
-  "policy": "One failed channel rejects the whole frame; Hampel masks raw observations once. Filter only complete contiguous windows. Group QC uses unsmoothed values. No interpolation or thermal correction.",
+  "policy": "One failed channel rejects the whole frame; Hampel masks raw observations once. Filter only complete contiguous windows. Group QC uses unsmoothed observations; conditional temperature compensation operates only with characterized models.",
   "acquisition_warning": [
     "ORDER_GAP"
   ],
