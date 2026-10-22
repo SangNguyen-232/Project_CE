@@ -362,6 +362,50 @@ class IntegrationTests(unittest.TestCase):
         weak=[r for r in metrics if r['scenario']=='weak']
         self.assertTrue(all(r['rmse_mv'] is None and r['n_common']==0 for r in weak))
 
+    def test_validation_cannot_reselect_development_candidate(self):
+        from scripts.compare_filters import compare_study
+        development={'recommended_for_stationary_simulation':'moving_average',
+                     'stable_rmse_mv':{'none':1.,'moving_average':.2,'savgol':.3},'notes':[]}
+        validation={'stable_rmse_mv':{'none':.1,'moving_average':.8,'savgol':.2}}
+        with patch('scripts.compare_filters.compare',side_effect=[([{'seed':1}],development),([{'seed':2}],validation)]):
+            rows,report=compare_study(config(),[1],[2])
+        self.assertEqual(report['validation']['selected_method_from_development'],'moving_average')
+        self.assertEqual(report['validation']['selected_method_rmse_mv'],.8)
+        self.assertNotIn('recommended_for_stationary_simulation',report['validation'])
+        self.assertEqual([r['split'] for r in rows],['development','validation'])
+
+    def test_simulation_study_cli_records_independent_splits_and_conditions(self):
+        from scripts.compare_filters import main
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'study'
+            with patch('sys.stdout',new=io.StringIO()):
+                self.assertEqual(main(['--config',str(ROOT/'calibration_config.json'),'--output',str(out),
+                    '--seed','1000','--trials','1','--validation-seed','2000','--validation-trials','1',
+                    '--n','15','--noise-scale','2','--correlation','0.8']),0)
+            report=json.loads((out/'summary.json').read_text())
+            with (out/'metrics.csv').open() as source:
+                rows=list(csv.DictReader(source))
+            self.assertEqual(report['noise_scale'],2.)
+            self.assertEqual(report['interchannel_correlation'],.8)
+            self.assertEqual(report['seeds'],[1000]);self.assertEqual(report['validation']['seeds'],[2000])
+            self.assertEqual({r['seed'] for r in rows if r['split']=='development'},{'1000'})
+            self.assertEqual({r['seed'] for r in rows if r['split']=='validation'},{'2000'})
+            self.assertEqual(report['validation']['selected_method_from_development'],report['recommended_for_stationary_simulation'])
+            self.assertEqual(report['status'],'SIMULATION_ONLY')
+            self.assertEqual(report['config_sha256'],sha256(ROOT/'calibration_config.json'))
+
+    def test_simulation_study_rejects_overlap_and_invalid_noise_without_output(self):
+        from scripts.compare_filters import compare_study,main
+        with self.assertRaisesRegex(ValueError,'overlap'):compare_study(config(),[1,2],[2,3])
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'study'
+            for extra in (['--seed','10','--trials','3','--validation-seed','12'],
+                          ['--noise-scale','0'],['--noise-scale','nan'],['--correlation','1']):
+                with self.subTest(extra=extra),patch('sys.stderr',new=io.StringIO()),self.assertRaises(SystemExit) as exc:
+                    main(['--output',str(out)]+extra)
+                self.assertEqual(exc.exception.code,2)
+                self.assertFalse(out.exists())
+
     @unittest.skipUnless(__import__('shutil').which('g++'),'g++ unavailable')
     def test_native_firmware_contract(self):
         from nir_pipeline.schema import parse_record

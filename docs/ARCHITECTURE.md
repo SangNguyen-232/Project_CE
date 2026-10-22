@@ -1,184 +1,131 @@
-# Kiến trúc mã nguồn và hợp đồng dữ liệu (Codebase Architecture & Contracts)
+# Kiến trúc mã nguồn và hợp đồng dữ liệu
+
+Tài liệu này mô tả **mã ở đâu, dữ liệu đi đâu và những hợp đồng cần đồng bộ**. Công thức và QC xem [SPECIFICATIONS.md](SPECIFICATIONS.md); lệnh thực thi xem [MANUAL.md](MANUAL.md); lập luận bảo vệ xem [DEFENSE_GUIDE.md](DEFENSE_GUIDE.md).
+
+**Simulation-First:** luồng nghiên cứu chính là simulator → pipeline Python → so sánh development → đánh giá validation độc lập về seed. `compare_filters.py` dùng truth cho đánh giá sau xử lý; quyết định pipeline không đọc truth. Firmware/logger được giữ làm nhánh tích hợp sau. Các kiểm thử và mô phỏng có thể chạy khi chưa nối bo hoặc cảm biến.
 
 <a id="arch-1"></a>
 
-## 1. Tổng quan kiến trúc hệ thống
-
-Kho mã nguồn **Project_CE** được tổ chức theo mô hình phân tầng chặt chẽ giữa **Firmware nhúng C++ (ESP32-S3)** và **Pipeline phần mềm máy tính (Python 3.1.0)**:
+## 1. Các luồng xử lý
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│                    TẦNG THIẾT BỊ (FIRMWARE)                 │
-│  - Điều khiển tuần tự 3 LED NIR (850, 940, 1050 nm)         │
-│  - Đọc ADS1115 (OPT101), TMP117 (Nhiệt), TSL2591 (Ánh sáng) │
-│  - Giao thức Serial MEAS v2 (33 cột) & ADC BURST (9 cột)    │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ Serial (USB CDC / UART)
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                   TẦNG THU THẬP & LƯU TRỮ                   │
-│  - serial_logger.py (Bắt tay ACK, gắn UTC host -> 34 cột)   │
-│  - capture_mains.py (Thu ADC Burst 860 SPS tốc độ cao)      │
-│  - Lưu dữ liệu thô (.csv) + Hồ sơ toàn vẹn (.capture.json)  │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                 TẦNG XỬ LÝ TÍN HIỆU (PYTHON)                │
-│  1. schema.py: Kiểm tra khuôn mẫu, cách ly dòng lỗi         │
-│  2. core.py: Trừ nền tối, Physical Gate, Bù nhiệt           │
-│  3. signals.py: Hampel Masking (Spike), MA3 Smoothing       │
-│  4. core.py: Đánh giá chất lượng cụm (Group QC)             │
-│  5. output_schema.py + provenance.py: Xuất tập dữ liệu sạch │
-└─────────────────────────────────────────────────────────────┘
+Mô phỏng:  generate_fake_data.py -> CSV 34 cột + truth + simulation manifest
+Thu thật sau: firmware (MEAS, protocol 2) -> serial_logger.py -> CSV 34 cột
+                                     |
+                                     v
+signal_processing.py -> runner.py -> schema/acquisition -> core/signals -> đầu ra
+
+Nghiên cứu bộ lọc: compare_filters.py -> simulate -> process_records
+                                       |              |
+                                    truth          cùng mask KEEP
+                                       |              v
+                                       +----> none / MA / SG trên giao hỗ trợ
+                                                      |
+                                         chọn development -> đánh giá validation
+
+Burst mô phỏng: process_mains.py --simulate -> CSV burst + truth
+Thu thật sau: firmware (BURST, protocol 1) -> capture_mains.py -> CSV 9 cột
+                                     |
+                                     v
+process_mains.py -> mains.py -> các bảng burst và chẩn đoán ba pha
+
+Characterization: CSV cùng điều kiện quang -> characterize_signal.py -> models.py
+                                     -> config mới + báo cáo .fit.json
 ```
 
----
+Frame và burst là hai luồng riêng; kết quả burst không thay thế QC frame có telemetry nhiệt/ánh sáng. Firmware không thêm bộ làm mượt theo thời gian. Các chế độ ADC và tốc độ thực được giải thích tại [đặc tả bộ lọc](SPECIFICATIONS.md#filters).
+
+Nhánh benchmark tạo bản ghi và truth trong bộ nhớ, gọi trực tiếp `process_records()`; không đi qua logger, bước đọc/kiểm tra CSV hoặc bằng chứng thu nhận của `runner.py`. Vì vậy benchmark kiểm tra thuật toán trên dữ liệu simulator hợp lệ, còn demo frame và kiểm thử schema/logger kiểm tra các hợp đồng vào/ra tương ứng. Truth chỉ tham gia tính sai số sau xử lý. `compare_study()` giữ nguyên đề xuất development trước khi đánh giá validation; cả hai tập dùng cùng cấu hình và điều kiện mô phỏng.
 
 <a id="arch-2"></a>
 
-## 2. Cây thư mục dự án có chú thích
+## 2. Vai trò các thành phần
 
-```text
-Project_CE/
-├── README.md                          # Tài liệu trang chủ: Giới thiệu, sơ đồ, Quickstart 15 phút
-├── docs/                              # Tài liệu kỹ thuật chi tiết
-│   ├── SPECIFICATIONS.md              # Quy chuẩn 5 yêu cầu, thuật toán, ngưỡng QC & 7 tình huống
-│   ├── ARCHITECTURE.md                # Cấu trúc mã nguồn, luồng dữ liệu & quy tắc đồng bộ hợp đồng
-│   ├── MANUAL.md                      # Cẩm nang cài đặt, vận hành thật, gỡ lỗi & kiểm thử
-│   └── archive/
-│       └── AUDIT_09b0351.md           # Hồ sơ kiểm toán & so sánh đối chiếu với commit ban đầu
-│
-├── Project_CE.code-workspace          # Multi-root workspace cho VS Code (mở cả root và firmware)
-├── requirements.txt                   # Danh mục thư viện Python ghim phiên bản (numpy, scipy, matplotlib, pyserial)
-├── calibration_config.json            # Tệp cấu hình trung tâm (ngưỡng gate, thông số kênh, bộ lọc)
-│
-├── generate_fake_data.py              # CLI tạo dữ liệu mô phỏng 19 kịch bản lỗi vật lý
-├── serial_logger.py                   # CLI thu nhận frame thường qua Serial với đầy đủ chứng cứ
-├── signal_processing.py               # CLI chính thực thi pipeline xử lý dữ liệu thô
-│
-├── nir_pipeline/                      # Package Python lõi chứa toàn bộ logic thuật toán
-│   ├── __init__.py                    # Khai báo package và phiên bản 3.1.0
-│   ├── config.py                      # Trình nạp và kiểm tra tính hợp lệ của cấu hình
-│   ├── schema.py                      # Parser CSV, kiểm tra thứ tự, thời gian và cách ly dòng hỏng
-│   ├── acquisition.py                 # Kiểm tra tính toàn vẹn của hồ sơ thu nhận (capture manifest)
-│   ├── core.py                        # Trọng tâm thuật toán: Physical Gate, Hampel theo nhóm, Group QC
-│   ├── signals.py                     # Thư viện giải thuật toán học: Hampel, Theil–Sen, MA, SG
-│   ├── simulation.py                  # Bộ sinh dữ liệu mô phỏng 19 kịch bản lỗi quang/nhiệt/mẫu
-│   ├── models.py                      # Khớp mô hình bù nhiệt và sinh đối chứng quang sạch
-│   ├── mains.py                       # Nhánh xử lý nhiễu điện lưới 50/100/150 Hz bằng hồi quy điều hòa
-│   ├── output_schema.py               # Định dạng header đầu ra ổn định (kể cả khi không có bản ghi)
-│   ├── provenance.py                  # Quản lý xuất file CSV/JSON, SHA-256, môi trường thực thi
-│   └── runner.py                      # Điều phối luồng xử lý toàn diện, xuất kết quả và vẽ đồ thị
-│
-├── scripts/                           # Các công cụ CLI bổ trợ nâng cao
-│   ├── compare_filters.py             # So sánh định lượng none / MA3 / SG5 so với latent truth
-│   ├── characterize_signal.py         # Trích xuất tham số bù nhiệt hoặc baseline quang học
-│   ├── capture_mains.py               # Thu nhận chuỗi ADC Burst 860 SPS qua Serial
-│   └── process_mains.py               # Khử nhiễu điều hòa 50/100/150 Hz từ dữ liệu ADC Burst
-│
-├── schemas/                           # Các hợp đồng dữ liệu chuẩn JSON
-│   ├── columns.json                   # Danh mục 33 cột firmware và 34 cột frame wire v2
-│   ├── raw_v2.schema.json             # JSON Schema kiểm định bản ghi thô v2
-│   └── qc_registry.json               # Danh mục đăng ký cờ kiểm soát chất lượng (QC Flags)
-│
-├── firmware/                          # Dự án Firmware PlatformIO cho ESP32-S3
-│   ├── platformio.ini                 # Cấu hình biên dịch PlatformIO, bo mạch, cờ USB CDC
-│   ├── include/
-│   │   ├── board_config.h             # Sơ đồ chân GPIO LED/I2C, thời gian ổn định mạch (settling)
-│   │   ├── columns.h                  # Định nghĩa header 33 cột dữ liệu firmware xuất ra
-│   │   ├── protocol.h                 # Máy trạng thái chế độ MEAS, yêu cầu/ACK, định dạng frame
-│   │   └── burst_protocol.h           # Giao thức chế độ BURST, timing, 3 pha quang và 9 cột thô
-│   ├── src/
-│   │   └── main.cpp                   # Điểm vào chính: Khởi tạo cảm biến/LED và vòng lặp thu thập
-│   └── test/
-│       └── native/
-│           ├── protocol_test.cpp      # Test native C++ kiểm tra logic giao thức MEAS (Hardware giả)
-│           └── burst_test.cpp         # Test native C++ kiểm tra logic giao thức BURST (Hardware giả)
-│
-├── tests/                             # Bộ kiểm thử tự động toàn diện (Python unittest)
-│   ├── test_pipeline.py               # Kiểm tra schema, config, gate, bộ lọc, QC và native frame
-│   ├── test_logger.py                 # Kiểm tra thu thập serial, bắt tay ACK/STOP, hash chứng cứ
-│   └── test_mapping.py                # Kiểm tra 7 tình huống, mô hình nhiệt, nhánh burst và native burst
-│
-└── .github/
-    └── workflows/
-        └── tests.yml                  # GitHub Actions CI: Chạy 72 bài test và build firmware ESP32-S3
-```
-
----
+| Thành phần | Trách nhiệm |
+| :--- | :--- |
+| `generate_fake_data.py`, `nir_pipeline/simulation.py` | Sinh bản ghi mô phỏng và truth tách biệt |
+| `serial_logger.py` | Bắt tay REQ/ACK, thu frame, giữ bytes nguồn và hồ sơ phiên thu |
+| `signal_processing.py`, `nir_pipeline/runner.py` | CLI xử lý frame; điều phối đọc, QC, xuất kết quả và vẽ |
+| `nir_pipeline/config.py` | Nạp/kiểm tra cấu hình; mặc định và đơn vị |
+| `nir_pipeline/schema.py`, `acquisition.py` | Kiểm tra CSV, thứ tự/clock và bằng chứng thu nhận |
+| `nir_pipeline/core.py`, `signals.py` | Gate, Hampel, phân đoạn, MA/SG, Theil–Sen và QC cụm |
+| `nir_pipeline/models.py`, `scripts/characterize_signal.py` | Fit mô hình nhiệt hoặc baseline quang trong điều kiện kiểm soát |
+| `nir_pipeline/mains.py`, `scripts/capture_mains.py`, `scripts/process_mains.py` | Hợp đồng và thu/xử lý burst |
+| `nir_pipeline/output_schema.py`, `provenance.py` | Header đầu ra, CSV/JSON, SHA-256, môi trường và danh tính mã |
+| `firmware/src/main.cpp` | Driver cảm biến, chuyển LED, cấu hình/chuyển đổi ADC và vòng lặp |
+| `firmware/include/protocol.h`, `burst_protocol.h` | Máy trạng thái frame/burst và REQ/ACK |
+| `firmware/include/columns.h`, `board_config.h` | Header frame, GPIO, địa chỉ I2C và settling |
+| `schemas/` | Danh mục cột, JSON Schema và registry cờ QC |
+| `tests/`, `firmware/test/native/` | Kiểm thử Python và giao thức C++ với phần cứng giả |
+| `scripts/compare_filters.py` | So sánh bộ lọc, điều kiện nhiễu, chọn bằng development và đánh giá validation bằng seed riêng |
+| `.github/workflows/tests.yml` | CI mặc định kiểm thử/mô phỏng; build firmware chỉ khi chạy thủ công và bật `build_firmware` |
 
 <a id="arch-3"></a>
 
-## 3. Các luồng xử lý dữ liệu chính (Data Flows)
+## 3. Hợp đồng đầu vào và bằng chứng nguồn
 
-### 3.1. Luồng Frame thông thường (Chế độ đo tiêu chuẩn ~2 Hz)
+| Luồng | Schema và tệp đi kèm |
+| :--- | :--- |
+| Frame protocol 2 | Firmware 33 cột; host thêm `host_received_at_utc` thành 34. Nguồn: [columns.json](../schemas/columns.json), [schema.py](../nir_pipeline/schema.py) |
+| Thu frame vào `raw.csv` | Bytes nguồn: `raw.csv.wire.bin`; phiên thu: `raw.csv.<token>.manifest.json`; sidecar lỗi: `raw.csv.<token>.manifest.invalid_records.csv` |
+| Mô phỏng vào `raw.csv` | `raw.truth.csv`, `raw.simulation.json`; truth chỉ phục vụ đánh giá |
+| Burst protocol 1 | CSV 9 cột, theo [mains.py](../nir_pipeline/mains.py); `dev_ts_us` là clock thiết bị tại lúc đọc trả dữ liệu |
+| Thu burst vào `burst.csv` | `burst.wire.bin`, `burst.capture.json` |
+| Characterization | Config mới và báo cáo `.fit.json`, có hash nguồn và trạng thái `TRIAL`/`EMPIRICAL` |
 
-```text
-Thiết bị thật: firmware/src/main.cpp + protocol.h
-    ──> serial_logger.py ──> raw_v2.csv + raw_v2.wire.csv + raw_v2.capture.json
+Host UTC lấy từ đồng hồ hệ điều hành, không bảo đảm đồng bộ nguyên tử. Frame dùng `dev_ts_ms` để phân đoạn và tính dốc; giữ riêng clock thiết bị và thời gian nhận. SHA-256 kiểm tra sự thay đổi so với bản kê, không xác nhận độ đúng vật lý. Hành vi đọc/cách ly lỗi xem [đặc tả](SPECIFICATIONS.md#record-validation).
 
-Mô phỏng: generate_fake_data.py ──> simulation.py
-    ──> raw_v2.csv + raw_v2.truth.csv + raw_v2.sim.json
+<a id="outputs"></a>
 
-Raw CSV ──> signal_processing.py ──> runner.py
-    ├── config.py: Kiểm tra nghiêm ngặt tệp cấu hình JSON
-    ├── schema.py: Parse dữ liệu, kiểm tra tính đơn điệu của thời gian/số thứ tự
-    ├── acquisition.py: Đối chiếu SHA-256 của hồ sơ thu nhận (nếu có)
-    ├── core.py: Trừ nền tối -> Physical Gate -> Bù nhiệt
-    │   └── signals.py: Phân đoạn liên tục -> Hampel Mask (5, k=3) -> Lọc MA3
-    ├── core.py: Đánh giá chất lượng cụm đo (Group QC)
-    └── output_schema.py + provenance.py: Xuất clean_dataset.csv, rejected_frames.csv, manifest.json
-```
+### Đầu ra frame
 
-### 3.2. Luồng Characterization (Xác định tham số bù nhiệt hoặc đối chứng quang)
+| Tệp | Nội dung |
+| :--- | :--- |
+| `processed_signal.csv` | Tất cả frame đã xử lý: pha nguồn, đại lượng suy ra, lọc, cờ và quyết định |
+| `sample_summary.csv` | Thống kê cụm: `I850_mean_mv`, `I850_filtered_mean_mv`, SD/CV/Trend và hai kênh còn lại |
+| `clean_dataset.csv` | Từng frame có `accepted_for_analysis=true`; không phải bảng trung bình |
+| `rejected_log.csv` | Điểm không vào tập sạch: lỗi frame, lỗi cụm hoặc thiếu cửa sổ lọc |
+| `invalid_records.csv` | Bản ghi bị cách ly do dữ liệu hoặc bằng chứng thu nhận không hợp lệ |
+| `config_used.json`, `manifest.json` | Cấu hình, nguồn, môi trường, hash và số lượng; trạng thái xác nhận khoa học |
+| `signals.png` | Đồ thị khi dùng `--plots` |
 
-```text
-Tập dữ liệu đo kiểm soát nồng độ / nhiệt độ
-    ──> scripts/characterize_signal.py ──> models.py::characterize()
-    ──> Xuất tệp config mới (*.json) kèm hồ sơ khớp tham số (*.fit.json)
-    ──> Sử dụng làm cấu hình đầu vào cho luồng xử lý frame chính
-```
+Header frame do [output_schema.py](../nir_pipeline/output_schema.py) quản lý, kể cả đầu ra rỗng. Khi dùng `--acquisition-config`, runner còn lưu `acquisition_config_used.json`. Burst xuất `filtered_burst.csv`, `burst_summary.csv`, `phase_intensity_summary.csv`, config/manifest và `mains.png` nếu yêu cầu vẽ. Bộ mô phỏng burst còn xuất `raw_burst.csv`, `truth.csv`.
 
-### 3.3. Luồng ADC Burst (Chẩn đoán & khử nhiễu điện lưới 50/100/150 Hz)
+<a id="benchmark-contract"></a>
 
-```text
-firmware/src/main.cpp + burst_protocol.h (Đọc ADS1115 liên tục ở 860 SPS)
-    ──> scripts/capture_mains.py ──> raw_burst 9 cột + capture manifest
-    ──> scripts/process_mains.py ──> mains.py::harmonic_filter()
-    ──> Xuất filtered_burst.csv, burst_summary.csv, phase_intensity_summary.csv
-```
+### Đầu ra nghiên cứu bộ lọc
 
----
+`compare_filters.py` chỉ ghi **`metrics.csv` và `summary.json`**, không tự lưu raw/truth hoặc bản sao `config_used.json`. Cần lưu riêng đúng tệp cấu hình đã dùng. Hợp đồng chi tiết của tham số và trường kết quả nằm tại [SPECIFICATIONS.md](SPECIFICATIONS.md#comparison-contract).
+
+- `metrics.csv`: một dòng cho mỗi seed × kịch bản × phương án; có `split=development/validation` khi bật validation. Ba phương án dùng cùng mask và giao hỗ trợ; `group_decision` là quyết định của pipeline với bộ lọc đang cấu hình, không phải ba lần QC riêng.
+- `summary.json`: đề xuất từ RMSE `stable` của development, đánh giá phương án đó trong `validation`, điều kiện nhiễu, seed, hash cấu hình/metrics, môi trường và danh tính mã. Không có validation nếu không truyền `--validation-seed`.
+- `git_commit` là HEAD khi chạy, có thể chưa chứa thay đổi của working tree. `source_sha256` và `contract_sha256` ghi hash các tệp mã/hợp đồng được liệt kê; khi tái lập phải đối chiếu chúng cùng `config_sha256`, không chỉ so commit hoặc phiên bản `3.1.0`. Các hash này không bao gồm toàn bộ tài liệu, test và workflow; muốn lưu trọn trạng thái nghiên cứu cần giữ thêm các tệp đó.
 
 <a id="arch-4"></a>
 
-## 4. Bảng quy tắc: Các file phải cập nhật đồng thời khi sửa hợp đồng dữ liệu
+## 4. Đồng bộ khi thay đổi
 
-Khi có sự thay đổi về giao thức, số lượng cột hoặc ngưỡng vật lý, bắt buộc phải cập nhật đồng thời các file tương ứng sau:
+Rà soát các nơi dưới đây theo loại thay đổi; chỉ sửa nơi bị ảnh hưởng, không thay giao thức chỉ vì đổi một ngưỡng cấu hình.
 
-| Đối tượng thay đổi               | Các file bắt buộc phải cập nhật đồng bộ                                                                                                                                                                                                      |
-| :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cấu trúc cột Frame CSV**    | - C++ Firmware: `firmware/include/columns.h`, `firmware/include/protocol.h`- Schemas: `schemas/columns.json`, `schemas/raw_v2.schema.json`- Python: `nir_pipeline/schema.py`, `nir_pipeline/output_schema.py`, `tests/test_pipeline.py` |
-| **Giao thức ADC Burst**         | - C++ Firmware: `firmware/include/burst_protocol.h`- Python: `nir_pipeline/mains.py`, `scripts/capture_mains.py`, `scripts/process_mains.py`- Test: `firmware/test/native/burst_test.cpp`, `tests/test_mapping.py`                        |
-| **Cấu hình & Ngưỡng QC**     | - Tệp cấu hình: `calibration_config.json`- Trình kiểm tra: `nir_pipeline/config.py`- Thực thi thuật toán: `nir_pipeline/core.py`, `nir_pipeline/signals.py`- Danh mục cờ: `schemas/qc_registry.json`                              |
-| **Sơ đồ chân & Phần cứng** | - Khai báo GPIO & I2C: `firmware/include/board_config.h`- Môi trường biên dịch: `firmware/platformio.ini`- Điều khiển thiết bị: `firmware/src/main.cpp`                                                                              |
+| Thay đổi | Các nơi cần rà soát |
+| :--- | :--- |
+| Cột frame | `columns.h`, `protocol.h`, `schemas/columns.json`, `raw_v2.schema.json`, `schema.py`, `output_schema.py`, logger, simulator và kiểm thử |
+| Burst | `burst_protocol.h`, `main.cpp`, `mains.py`, hai CLI burst và kiểm thử native/Python |
+| Cấu trúc config hoặc cờ QC | `calibration_config.json`, `config.py`, `core.py`/`signals.py`, `schemas/qc_registry.json`, kiểm thử và đặc tả |
+| GPIO, ADC hoặc bo mạch | `board_config.h`, `main.cpp`, `platformio.ini`, metadata bắt tay và cấu hình host |
+| Tên/header đầu ra | `runner.py`, `output_schema.py`, script sử dụng kết quả và bảng đầu ra ở trên |
+| Tham số hoặc cách chọn/đánh giá bộ lọc | `compare_filters.py`, `simulation.py`, `signals.py`, `tests/test_pipeline.py`, workflow CI; hợp đồng benchmark, hướng dẫn chạy và bằng chứng trong cẩm nang |
 
----
+### Kiểm thử và CI theo giai đoạn
+
+[tests.yml](../.github/workflows/tests.yml) chạy job Python khi `push`, `pull_request` hoặc `workflow_dispatch`: kiểm tra dependencies, bộ kiểm thử và các demo frame, development/validation, bù nhiệt, đối chứng quang, burst. Benchmark CI chỉ dùng 3 seed mỗi tập và 30 frame/kịch bản để kiểm tra quy trình; đó không phải báo cáo nghiên cứu 20 + 20 seed ở cẩm nang. Hai kiểm thử C++ native vẫn thuộc bộ kiểm thử Python, chạy khi có `g++` và dùng phần cứng giả.
+
+Job firmware chỉ chạy khi sự kiện là `workflow_dispatch` và `build_firmware=true` (mặc định `false`); job này cài PlatformIO 6.1.18 rồi compile, không nạp bo hoặc đo thật. Việc khai báo workflow chưa chứng minh một lượt CI từ xa đã thành công; kết quả cục bộ hiện được ghi ở [MANUAL.md](MANUAL.md#instruct-3).
 
 <a id="arch-5"></a>
 
-## 5. Tổ chức Workspace và Thư mục sinh tự động
+## 5. Workspace và dữ liệu sinh ra
 
-### 5.1. Cấu trúc Multi-root Workspace
+[Project_CE.code-workspace](../Project_CE.code-workspace) mở gốc repository và `firmware/`. PlatformIO có project root trong `firmware`; các lệnh build dùng `-d firmware`. `esp32-s3-devkitc-1` là compile target, chưa xác nhận bo mạch thực tế tương đương.
 
-- **Gốc repository (`Project_CE/`):** Chứa toàn bộ mã nguồn Python, script, dữ liệu, tài liệu và các bài test.
-- **Gốc project PlatformIO (`Project_CE/firmware/`):** Chứa file [firmware/platformio.ini](../firmware/platformio.ini). Khi chạy lệnh biên dịch từ thư mục gốc, sử dụng cờ `-d firmware`: `platformio run -d firmware`.
-- **Tệp `Project_CE.code-workspace`:** Cho phép VS Code mở đồng thời cả hai thư mục mà không bị xung đột cấu hình includePath của IntelliSense C/C++.
-
-### 5.2. Các thư mục không đưa vào Git (`.gitignore`)
-
-- `.venv/`: Môi trường ảo Python cục bộ.
-- `data/`: Dữ liệu thô thu thập từ thiết bị hoặc sinh ra từ mô phỏng.
-- `output/`: Kết quả xử lý, tệp xuất dữ liệu sạch, manifest và biểu đồ đồ họa.
-- `firmware/.pio/`: Thư mục biên dịch tạm thời và thư viện phụ thuộc của PlatformIO.
+Theo [.gitignore](../.gitignore), `.venv/`, `data/`, `output/`, `firmware/.pio/` và wire/log cục bộ không được đưa vào Git. Muốn giữ bằng chứng thực nghiệm, cần lưu riêng cả raw, sidecar, cấu hình và kết quả; một đường dẫn trong tài liệu không thay cho việc lưu dữ liệu.
