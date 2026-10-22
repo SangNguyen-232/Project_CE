@@ -1,70 +1,25 @@
-# Đặc tả thuật toán, điều kiện biên và QC
+# Đặc tả thuật toán và QC vận hành
 
-Đây là nơi duy trì công thức và hành vi thực thi của pipeline. [DEFENSE_GUIDE.md](DEFENSE_GUIDE.md) giải thích lý do lựa chọn và bằng chứng; [MANUAL.md](MANUAL.md) chứa lệnh chạy; [ARCHITECTURE.md](ARCHITECTURE.md) định nghĩa luồng và đầu ra. Nguồn quyết định cuối cùng là mã và cấu hình có phiên bản.
+Nguồn quyết định là [config](../calibration_config.json), [core.py](../nir_pipeline/core.py), [signals.py](../nir_pipeline/signals.py) và [mains.py](../nir_pipeline/mains.py). Tài liệu này giữ công thức, dấu so sánh và quyết định pipeline; mô hình/benchmark tại [RESEARCH.md](RESEARCH.md), lệnh tại [MANUAL.md](MANUAL.md), đầu ra tại [ARCHITECTURE.md](ARCHITECTURE.md#outputs).
 
 <a id="simulation-first"></a>
+<a id="simulation-first-four-requirements"></a>
 
-## Định hướng nghiên cứu: Simulation-First
+## Phạm vi Simulation-First
 
-Ưu tiên mô phỏng bằng Python để nghiên cứu thuật toán trước khi tích hợp phần cứng. Firmware và schema thu thật là hợp đồng cho giai đoạn sau; chưa có cảm biến không chặn việc sinh dữ liệu, xử lý, so sánh và kiểm chứng mô phỏng.
-
-Quy trình nghiên cứu:
-
-1. **Xác định bài toán và giả thiết:** mức quang gần dừng theo thời gian; công bố mô hình nhiễu, mức tín hiệu và các biến cố. Phân biệt nhiễu ngẫu nhiên, ngoại lai, xu thế và sai lệch cố định.
-2. **Thiết lập baseline và phương án đối chứng:** mặc định MA3, so với `none` và SG5 trên cùng mặt nạ và cùng tập điểm hỗ trợ. Nếu khảo sát cửa sổ/tham số khác, lưu config riêng và ghi phiên bản; chưa có so sánh Kalman/IIR trong công cụ hiện tại.
-3. **Phát triển/chọn phương án:** dùng tập seed development; xem RMSE, bias, số điểm giữ lại và phản ứng QC theo kịch bản. Công cụ hiện đề xuất phương án theo RMSE của nhóm `stable`; đây là tiêu chí hạn hẹp, không thay thế đánh giá các biến cố khác.
-4. **Cố định phương án rồi kiểm chứng:** đánh giá trên dải seed validation không giao với development, cùng điều kiện đã công bố. Không dùng validation để chọn lại phương án hoặc chỉnh ngưỡng; nếu tiếp tục phát triển sau khi xem kết quả, cần một tập đánh giá cuối mới. Seed riêng kiểm tra các lần rút mẫu khác trong cùng mô hình, chưa chứng minh khả năng khái quát sang mô hình nhiễu khác hay thiết bị thật.
-5. **Khảo sát độ bền và kết luận:** thay đổi mức nhiễu, tương quan kênh, chiều dài cụm và cấu hình trong các thí nghiệm có kế hoạch; công bố cả thất bại, thiếu hỗ trợ và sai lệch cố định không nhận biết được. Chỉ chốt thuật toán theo tiêu chí/điều kiện đã khảo sát.
-6. **Tích hợp phần cứng sau:** kiểm tra bo, cảm biến, timing, sàn nhiễu và tuyến tính, rồi đánh giá lại thuật toán/ngưỡng trên dữ liệu đo thật. Kết quả mô phỏng không tự chuyển thành kết luận đo lường.
-
-[`compare_filters.py`](../scripts/compare_filters.py) hỗ trợ `--noise-scale`, `--correlation`, `--validation-seed` và `--validation-trials`. `correlation` là tương quan **giữa các kênh**, không phải nhiễu có tương quan theo thời gian. Khi có validation, `metrics.csv` thêm cột `split`; `summary.json` giữ đề xuất development và ghi kết quả validation riêng. Công cụ không tự ghi đè phương án trong config và không tuyên bố validation đạt một ngưỡng sai số chưa được định trước. Lệnh tại [MANUAL.md](MANUAL.md#simulation-study).
-
-Các khảo sát thêm dạng nhiễu, biên độ/thời lượng lỗi, dải mức tín hiệu, cửa sổ và ngưỡng là công việc nghiên cứu tiếp theo; không suy diễn rằng các tùy chọn CLI hiện đã bao phủ toàn bộ các trục đó. Trước khi kết thúc giai đoạn mô phỏng cần có cấu hình tái lập, đề xuất có phạm vi, kết quả validation, đồ thị trước/sau lọc và hồ sơ các trường hợp chưa xử lý được.
+[Bốn yêu cầu](../README.md#bon-yeu-cau) được thực hiện bằng mô phỏng trước khi tích hợp phần cứng. Firmware/logger chuẩn bị hợp đồng thu thật cho giai đoạn sau; chưa có thiết bị không chặn nghiên cứu hiện tại. [Quy trình development/validation](RESEARCH.md#research-scope) và [ánh xạ bảo vệ](DEFENSE_GUIDE.md#simulation-first-four-requirements) xác định phạm vi kết luận.
 
 <a id="simulation-noise"></a>
 
-### Mô hình nhiễu đang được khảo sát
+### Mô hình mô phỏng
 
-Trong [`simulate()`](../nir_pipeline/simulation.py), trước các biến cố được chèn, nhiễu cường độ kênh $c$ tại frame $i$ có dạng:
-
-$$\sigma_c=k\sqrt{\sigma_{0,c}^2+(\beta_cL_c)^2},\qquad e_{c,i}=\sigma_c\left(\sqrt r\,z_i+\sqrt{1-r}\,z_{c,i}\right).$$
-
-$L_c$ là mức thật của cụm, đã gồm hệ số biến thiên khi nạp lại mẫu; $z_i$ và $z_{c,i}$ là các lần rút Gaussian chuẩn độc lập. $k$ là `--noise-scale`, $r$ là `--correlation`; $\sigma_{0,c}$ và $\beta_c$ lần lượt là `noise_sigma0_mv` và `noise_rho` trong cấu hình. **`noise_rho` là hệ số phụ thuộc mức tín hiệu, khác tham số tương quan giữa kênh.** Giá trị mặc định $\sigma_0=0.5$ mV, $\beta=0$, $k=1$, $r=0.3$. Các lần rút nhiễu ở những frame khác nhau độc lập theo thời gian; tăng $r$ không tạo drift hoặc nhiễu màu theo thời gian.
-
-`noise-scale` chỉ thay thang nhiễu cường độ trong biểu thức này. Nó không đồng thời thay jitter dark 0,015 mV, lượng tử hóa ADC, độ dao động telemetry, biên độ/thời lượng biến cố hoặc sàn quyết định Hampel `noise_floor_mv`. Tương quan quan sát sau trừ nền, lượng tử hóa và chèn lỗi không nhất thiết đúng bằng $r$. Mức danh định ba kênh là 300/310/320 mV, cùng hệ số ngẫu nhiên đều trong [0,65; 1,1) cho mỗi cụm nếu không bật `--fixed-optics`, rồi thêm hệ số nạp lại mẫu Gaussian SD 0,0005. Đây là giả thiết mô phỏng, không phải phân phối đã đo trên thiết bị.
-
-CLI `generate_fake_data.py` hỗ trợ chọn `--scenarios`, `--fixed-optics`, mức nhiễu và tương quan ở chế độ sinh frame thông thường. Nhánh riêng `--temperature-calibration` gọi fixture năm mức nhiệt với nhiễu cố định của fixture; nó không sử dụng các tùy chọn `--scenarios`, `--noise-scale`, `--correlation` để thay mô hình, dù simulation manifest hiện vẫn ghi các đối số CLI. Khi dùng nhánh nhiệt, giữ mặc định các tùy chọn đó và đọc `temperature_calibration=true`, không suy diễn chúng là một phép stress đã được áp dụng.
+Công thức Gaussian, ý nghĩa `noise-scale`/`correlation`/`noise_rho` và ngoại lệ fixture nhiệt được duy trì tại [RESEARCH.md — mô hình gốc](RESEARCH.md#simulation-noise); nhiễu theo thời gian/kịch bản mới tại [mô hình mở rộng](RESEARCH.md#extended-simulator).
 
 <a id="comparison-contract"></a>
 
-### Hợp đồng công cụ chọn và kiểm chứng bộ lọc
+### Hợp đồng benchmark
 
-Nguồn: [`scripts/compare_filters.py`](../scripts/compare_filters.py). Đây là hợp đồng CLI hiện tại, không phải danh sách tất cả khảo sát có thể thực hiện bằng cách mở rộng mã.
-
-| Tùy chọn | Mặc định | Điều kiện và tác dụng |
-| :--- | :--- | :--- |
-| `--config` | `calibration_config.json` | Cấu hình được kiểm tra; cửa sổ MA/SG lấy từ config, mặc định MA3/SG5 bậc 2 |
-| `--output` | Bắt buộc | Thư mục chưa tồn tại; ghi `metrics.csv`, `summary.json` |
-| `--seed`, `--trials` | 1000, 20 | Seed đầu ≥ 0; số seed nguyên từ 1 đến 1000; dải liên tiếp bắt đầu tại seed đầu |
-| `--n` | 60 | Số frame mỗi kịch bản, nguyên ≥ 10; không phải tổng số frame của cả nghiên cứu |
-| `--noise-scale` | 1,0 | Số hữu hạn > 0; nhân thang nhiễu cường độ |
-| `--correlation` | 0,3 | Số hữu hạn trong [0,1); tương quan giữa kênh trước các biến đổi tiếp theo |
-| `--validation-seed` | Không bật | Nếu có: seed đầu ≥ 0, bật validation; dải seed không được giao development |
-| `--validation-trials` | 20 | Số seed nguyên 1–1000 khi bật validation; đứng riêng không bật validation |
-
-Công cụ luôn so sánh `none`, `moving_average`, `savgol` và toàn bộ 19 kịch bản. Nó không có CLI để chọn kịch bản, quét cửa sổ, thêm Kalman/IIR hoặc tự tối ưu ngưỡng. Chạy riêng với config khác là thí nghiệm khác; không tự gộp kết quả các lượt đó thành một bảng chọn phương án.
-
-Trên mỗi seed, `process_records()` chạy một lần với bộ lọc đang cấu hình; các phương án làm mượt được tính lại trên cùng mask `KEEP`. Đặt $C$ là giao các điểm có đầu ra hữu hạn ở cả ba kênh của cả ba phương án. `n_common=|C|`, `n_error_values=3|C|`; với config mặc định, SG5 thường giới hạn giao này. Đây không phải số điểm MA3 riêng (`n_filtered` của pipeline). RMSE `stable` được gộp như sau:
-
-$$RMSE_m=\sqrt{\frac{\sum_{s\in stable}\sum_{i\in C_s}\sum_c(\widehat I_{m,c,i}-I_{true,c,i})^2}{\sum_{s\in stable}3|C_s|}}.$$
-
-Tổng chỉ gồm các dòng `stable` có hỗ trợ, gộp kênh và seed. Đề xuất là phương án có RMSE này thấp nhất; không có hỗ trợ thì RMSE và đề xuất là `null`. Chưa có tiêu chí tự động kết hợp RMSE với loại nhầm, bias hoặc độ bền ở các kịch bản khác. Đổi `filter.method` trong config chỉ thay phương án pipeline đang dùng; công cụ vẫn tính cả ba ứng viên, không tự ghi đè config bằng đề xuất.
-
-Điều kiện tính sai số không yêu cầu `group_decision=ACCEPTED`: một cụm có điểm lọc nhưng bị `REMEASURE` vẫn có thể có RMSE trong bảng. Báo cáo sai số nhằm chẩn đoán hành vi; nó không cho phép xuất các điểm đó vào tập sạch. Khi đọc đề xuất cũng cần kiểm tra trạng thái QC và lượng hỗ trợ của những cụm `stable` đã đóng góp.
-
-`metrics.csv` lưu `seed`, `scenario`, `method`, `n_raw`, `n_common`, `n_frame_keep`, `expected_faults`, `detected_faults`, `false_rejects`, `group_decision`, `expected_group_unstable`, `sum_squared_error_mv2`, `n_error_values`, `rmse_mv`, `bias_mv`; thêm `split` khi bật validation. Bias ở đây cũng gộp ba kênh trên $C$, không thay cho đánh giá bias riêng từng kênh. Các bộ đếm phát hiện so với nhãn `expected_frame_fault`, không so với mọi `injected_error`: sai lệch cố định và một số lỗi cấp cụm không được nhãn đó coi là lỗi phải loại từng frame. `group_decision` là quyết định của pipeline với bộ lọc đang cấu hình, được lặp lại cho các ứng viên; không dùng các dòng này để tuyên bố đã so sánh ba quyết định QC cụm độc lập.
-
-`summary.json` giữ kết quả development ở `seeds`, `stable_rmse_mv`, `recommended_for_stationary_simulation`, kèm `configured_method`, `n_per_group`, `noise_scale`, `interchannel_correlation`, `scenarios`, phạm vi và ghi chú. Nếu bật validation, mục `validation` có `role=EVALUATION_ONLY_NO_RESELECTION`, seed riêng, RMSE các phương án, `selected_method_from_development` và `selected_method_rmse_mv`. Chọn được cố định trước khi xem validation; công cụ không tự quyết định validation đạt/trượt, không có khoảng tin cậy và không tạo đồ thị. Báo cáo còn lưu `status=SIMULATION_ONLY`, hash cấu hình/metrics, môi trường, `git_commit`, `source_sha256`, `contract_sha256`; cần lưu riêng config và mã vì công cụ không sao chép chúng vào thư mục kết quả.
+CLI, công thức RMSE, toàn bộ trường `metrics.csv`/`summary.json` và quy tắc cố định lựa chọn được hợp nhất tại [RESEARCH.md — benchmark ba phương án](RESEARCH.md#comparison-contract). Công cụ này khác [benchmark 14 cấu hình](RESEARCH.md#extended-filters); đề xuất nghiên cứu chưa tự thay config vận hành.
 
 <a id="spec-1"></a>
 <a id="map-1"></a>
@@ -93,32 +48,6 @@ Header sai khiến từ chối file. Bản ghi thiếu/thừa trường, sai ki�
 
 **Lựa chọn hiện tại:** trừ nền ba pha → cổng vật lý → bù nhiệt nếu đã có mô hình đủ điều kiện → phát hiện ngoại lai Hampel (`W=5`, `k=3`) → MA3 trên đoạn liên tục → quyết định QC cụm.
 
-```text
-Raw CSV v2 và bằng chứng thu nhận
-        |
-        v
-Kiểm tra schema, thứ tự, thời gian và metadata
-        |
-        v
-Tính D, I_raw và cổng vật lý từng frame
-        |
-        v
-I_input = I_raw; hoặc giá trị bù nhiệt nếu đủ điều kiện
-        |
-        v
-Hampel theo kênh trên các đoạn qua cổng vật lý
-        |
-        v
-Loại frame có ngoại lai ở bất kỳ kênh nào; chia lại đoạn
-        |
-        v
-MA3 chỉ tại điểm đủ cửa sổ; tính QC cụm trên dữ liệu chưa làm mượt
-        |
-        v
-ACCEPTED + đủ hỗ trợ lọc -> clean_dataset.csv
-REMEASURE hoặc thiếu hỗ trợ -> giữ trong các tệp truy vết
-```
-
 Nguồn triển khai: [core.py](../nir_pipeline/core.py), [signals.py](../nir_pipeline/signals.py), [runner.py](../nir_pipeline/runner.py). Cụm được tạo từ các lần xuất hiện liên tiếp của cùng `session_id`, `boot_id`, `sample_id`, không gom lại các lần đo cách xa nhau.
 
 <a id="filters"></a>
@@ -130,8 +59,6 @@ Nguồn triển khai: [core.py](../nir_pipeline/core.py), [signals.py](../nir_pi
 ### 3.1. Trừ nền ba pha và điều kiện có hiệu lực
 
 $$D_\lambda=\frac{S_{\lambda,dark\_pre}+S_{\lambda,dark\_post}}{2},\qquad I_{\lambda,raw}=S_{\lambda,on}-D_\lambda.$$
-
-Ví dụ: dark-pre = 7,4 mV, dark-post = 7,6 mV, ON = 107,5 mV thì $D=7,5$ mV và $I_{raw}=100,0$ mV. Các pha nguồn vẫn được giữ.
 
 Nếu nền có dạng $D(t)=a+bt$, phép trung bình hai nền ước lượng đúng nền tại ON khi $t_{on}=(t_{pre}+t_{post})/2$. Khi thời điểm không đối xứng hoặc nền phi tuyến, còn sai số dư. Frame CSV hiện không chứa timestamp riêng của từng pha, nên cần đo timing thực tế để kiểm tra giả thiết này; không tuyên bố đã triệt tiêu mọi trôi nền.
 
@@ -151,7 +78,7 @@ $$\widetilde x_i=\operatorname{median}_{j\in\mathcal W_i}x_j,\qquad MAD_i=\opera
 $$s_i=\max\left(1.4826MAD_i,\ noise\_floor_\lambda\right),$$
 $$|x_i-\widetilde x_i|>3s_i\quad\Rightarrow\quad SPIKE\_CH:\lambda.$$
 
-Với cửa sổ `[100, 100, 130, 100, 100]` mV, median = 100 mV, MAD = 0, sàn 0,5 mV tạo ngưỡng 1,5 mV. Điểm 130 mV bị gắn cờ; không thay bằng 100 mV. Nếu một kênh bị gắn cờ thì loại cả frame đa kênh, nhằm giữ tính đồng bộ vector đo.
+Hampel chỉ đánh mask, không thay giá trị bằng median. Ngoại lai ở một kênh loại cả frame đa kênh; các pha nguồn vẫn được giữ.
 
 **Xử lý biên đúng theo mã:** các điểm có đủ cửa sổ 5 được đánh `FULL_CONTEXT`. Các điểm thiếu cửa sổ đầy đủ vẫn có thể được kiểm tra bằng cửa sổ đối xứng nhỏ hơn; điểm đầu/cuối của đoạn dài ít nhất 3 dùng median/MAD của đoạn. Chúng vẫn mang `INSUFFICIENT_CONTEXT`, không được tính như có đủ ngữ cảnh 5 điểm. Không tạo điểm đệm hoặc điểm nội suy.
 
@@ -167,7 +94,7 @@ $$|\Delta t-500\ \mathrm{ms}|>50\ \mathrm{ms}.$$
 
 Không lọc xuyên ranh giới cụm, qua frame bị loại hoặc qua khoảng mất dữ liệu. Đoạn dài $L$ có tối đa $\max(0,L-2)$ điểm MA3; đoạn ngắn hơn 3 không tạo được điểm lọc. Hai đầu đoạn không có kết quả lọc hợp lệ: nội bộ là `NaN`, khi xuất bản ghi là `None` và thành ô trống CSV.
 
-Ví dụ, `[100, 100.3, 99.7]` mV tạo giá trị trung tâm 100,0 mV; hai đầu thiếu hỗ trợ. MA3 có gain bằng 1 ở DC nhưng làm thay đổi các thành phần biến thiên theo thời gian. Không bảo đảm bảo toàn mọi biên độ hoặc dạng xung.
+MA3 có gain DC bằng 1 nhưng có thể làm thay đổi biên độ/dạng biến thiên; ví dụ và lập luận thống kê ở [cẩm nang bảo vệ](DEFENSE_GUIDE.md#yeu-cau-1).
 
 <a id="temperature"></a>
 <a id="map-7-2"></a>
@@ -246,15 +173,13 @@ Không rút gọn bảng này thành $I\in[5,1900]$ mV: ngưỡng yếu áp dụ
 
 ### 4.2. Cơ sở và tình trạng xác lập ngưỡng
 
-**Ngưỡng 5 mV và sàn 0,5 mV.** Hiện 0,5 mV là tham số thử nghiệm, chưa có hồ sơ trong tài liệu này chứng minh đó là SD nhiễu của thiết bị thật. Nếu thực nghiệm xác nhận SD của đại lượng phù hợp là 0,5 mV thì 5 mV tương ứng tỷ số biên độ/SD bằng 10. Điều đó chưa tự xác lập LOQ nồng độ. Định lượng chất cần đường hiệu chuẩn, độ nhạy đáp ứng và kiểm tra độ chính xác/độ chụm tại mức cần định lượng; xem [ICH Q2(R2)](https://database.ich.org/sites/default/files/ICH_Q2%28R2%29_Guideline_2023_1130_ErrorCorrection_2025.pdf).
+Các ngưỡng là tham số thử nghiệm có phiên bản:
 
-Ở PGA ±2,048 V, một LSB ADS1115 tương ứng 0,0625 mV theo thang quy đổi. LSB khác với RMS nhiễu toàn hệ thống; không suy ra trực tiếp sàn 0,5 mV từ số bit hoặc LSB. Sàn dưới của thang đo Hampel cũng cần kiểm tra xem có phù hợp SD thực của từng kênh hay không.
+- `weak_min_mv=5` bằng 10 lần sàn đang đặt 0,5 mV; chưa phải sàn nhiễu đã đo hoặc LOQ nồng độ. Với PGA 2048 mV, LSB=0,0625 mV, khác RMS nhiễu hệ thống.
+- `saturation_mv=1900` là cổng phòng ngừa dưới PGA, chưa xác nhận điểm phi tuyến OPT101. Ngưỡng CV/Trend, tỷ lệ loại, ngữ cảnh và nhiệt/ánh sáng cũng cần khảo sát theo mục tiêu sai số.
+- Giai đoạn mô phỏng dùng [sweep và ngưỡng kênh](RESEARCH.md#threshold-sweep); giai đoạn phần cứng sau đo dark/noise/tuyến tính và xác nhận trên lần thu độc lập. Không điều chỉnh chỉ để một mẫu bất lợi được chấp nhận.
 
-**Ngưỡng 1900 mV.** Đây là mức phòng ngừa bằng khoảng 92,8% giá trị PGA một phía 2048 mV. Tỷ lệ này chưa chứng minh OPT101 bắt đầu phi tuyến tại 1900 mV. Giới hạn đầu ra OPT101 phụ thuộc nguồn cấp và điều kiện tải, còn giới hạn ADC phụ thuộc PGA và miền điện áp đầu vào cho phép. Cần kiểm tra tuyến tính và clipping trên mạch thật trước khi chốt; xem [OPT101](https://www.ti.com/lit/ds/symlink/opt101.pdf) và [ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf).
-
-**Các ngưỡng 2%, 20%, 50%, 8 mẫu và dung sai nhiệt/ánh sáng.** Đây là tiêu chí kỹ thuật ban đầu nhằm kiểm tra độ ổn định và mức hỗ trợ dữ liệu, chưa phải hằng số suy ra từ định luật vật lý. Phải chọn theo mục tiêu sai số, tỷ lệ loại nhầm/bỏ sót chấp nhận được và kết quả khảo sát độc lập.
-
-Quy trình xác lập tiếp theo: đo dark lặp lại theo kênh ở các điều kiện nguồn/nhiệt thích hợp; đo mẫu trắng và mẫu ổn định; khảo sát tuyến tính khi thay mức quang; chèn hoặc tạo biến cố có kiểm soát; chọn ngưỡng trên dữ liệu phát triển rồi đánh giá trên lần đo/ngày đo khác. Ghi số mẫu, điều kiện, thống kê, hash nguồn và phiên bản cấu hình. Không chỉnh ngưỡng chỉ để một lần đo bất lợi trở thành đạt.
+Lập luận đo lường và nguồn tham khảo được giữ tại [DEFENSE_GUIDE.md mục 5](DEFENSE_GUIDE.md#yeu-cau-4).
 
 <a id="group-qc"></a>
 <a id="map-5-3"></a>
@@ -320,12 +245,16 @@ $$\left|\frac{\operatorname{median}_{i\in V}(I_{\lambda,input,i})}{baseline_\lam
 
 Mã dùng thêm `np.isclose` tại biên 2% để tránh loại chỉ do sai số dấu phẩy động. Tạo baseline bằng [characterize_signal.py](../scripts/characterize_signal.py), chế độ `optical-reference`, với xác nhận `--same-optical-sample`; dữ liệu thật cần profile `EMPIRICAL`. Không dùng tùy tiện baseline của một nồng độ để loại mẫu ở nồng độ khác, vì suy giảm quang có thể là đáp ứng cần đo. Cờ lệch baseline cũng không tự phân biệt vết bẩn, nguồn LED đổi hay thay hình học.
 
-### 5.4. Ví dụ quyết định tại biên và đầu ra
+### 5.4. Điều kiện xuất tập sạch
 
-- Giữ các điều kiện khác hợp lệ: $I_{raw}=4.99$ mV bị `WEAK_SIGNAL`, đúng 5,00 mV không bị riêng cờ này. Một pha raw đúng 1900 mV bị `SATURATION` dù hiệu sau trừ nền nhỏ.
-- Cụm 30 frame có 6 frame bị loại: tỷ lệ 20%, đạt riêng tiêu chí tỷ lệ. Có 7 frame bị loại: 23,33%, `HIGH_REJECT_RATE`.
-- Cụm 30 frame ổn định liên tục có thể có `n_valid=30`, `n_filtered=28`. Hai điểm biên được giữ trong dữ liệu truy vết nhưng không vào tập sạch.
-- Nếu loại một spike ở giữa cụm 30 frame, MA3 có thể còn 25 điểm do đoạn bị tách. Không nối hai phía của spike để tạo thêm giá trị lọc.
-- `REMEASURE` nghĩa là không xuất điểm của cụm vào tập sạch. Dữ liệu nguồn, frame đã xử lý và thống kê vẫn được giữ để điều tra; không “hủy” hoặc xóa bằng chứng cụm đo.
+`accepted_for_analysis=true` khi frame `KEEP`, cụm `ACCEPTED` và có đầu ra lọc hữu hạn ở cả ba kênh. Cụm `REMEASURE` không xuất điểm vào tập sạch; dữ liệu và lý do loại vẫn nằm trong [các tệp truy vết](ARCHITECTURE.md#outputs). Ví dụ biên và số hỗ trợ được giữ tại [DEFENSE_GUIDE.md mục 5](DEFENSE_GUIDE.md#yeu-cau-4).
 
-Điểm được xuất khi `frame_decision=KEEP`, `group_decision=ACCEPTED` và có kết quả lọc hữu hạn ở cả ba kênh, tương ứng `accepted_for_analysis=true`. Bảng đầu ra cụ thể xem [ARCHITECTURE.md](ARCHITECTURE.md#outputs). Các alias `spec-*`/`map-*` được giữ để liên kết tài liệu cũ tiếp tục sử dụng được; chúng không xác nhận số mục của Proposal.
+Các alias `spec-*`/`map-*` được giữ để liên kết cũ hoạt động; repository không có Proposal gốc để xác nhận số mục của tài liệu đó.
+
+<a id="extended-research-spec"></a>
+
+## 6. Nhánh nghiên cứu mở rộng
+
+Hợp đồng được tập trung tại [RESEARCH.md](RESEARCH.md): [14 bộ lọc và hỗ trợ](RESEARCH.md#extended-filters), [sweep lỗi](RESEARCH.md#fault-sweep), [sweep ngưỡng](RESEARCH.md#threshold-sweep), [ablation](RESEARCH.md#ablation), [ngưỡng kênh](RESEARCH.md#channel-thresholds), [CLI](RESEARCH.md#research-cli), [schema đầu ra](RESEARCH.md#research-outputs).
+
+Phân biệt `filter_segments()` vận hành với `filter_frames()`/`filter_series()` nghiên cứu. `filter.method` chỉ nhận `none`, `moving_average`, `savgol`; MA3 vẫn là mặc định. Median/EMA/Kalman chưa được tích hợp vào config vận hành và mọi đề xuất vẫn cần được đánh giá trước khi áp dụng.
