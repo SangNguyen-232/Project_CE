@@ -37,3 +37,7 @@ Thumbs.db
 # Local firmware builds and IDE state.
 firmware/.pio/
 firmware/.vscode/
+
+# Personal local documentation; never publish.
+/docs/DEFENSE_GUIDE.md
+/docs/PRIVATE_DEFENSE_GUIDE.md
