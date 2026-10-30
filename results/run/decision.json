@@ -1,0 +1,95 @@
+{
+  "recommended_family": "three_channel_affine_calibration",
+  "canonical_implementation": "ols",
+  "status": "engineering_proposal_not_validated_glucose_measurement",
+  "numerically_tied_algorithms": [
+    "ols",
+    "pls"
+  ],
+  "score_tolerance_mg_dl": 3.651676850193858e-08,
+  "basis": "Tuning scores and parameter payload only; never test metrics",
+  "amendment_timing": "Declared in response to review after historical test was already inspected; not original preregistration",
+  "temperature_and_full_spectrum_used_for_recommendation": false,
+  "tuning_rows": [
+    {
+      "candidate_id": "ols:{}",
+      "algorithm": "ols",
+      "parameters_json": "{}",
+      "n": 76,
+      "mae_mg_dl": 281.2220498854137,
+      "rmse_mg_dl": 310.5998637240395,
+      "bias_mg_dl": 30.97578516969394,
+      "mard_percent": 321.8175745958407,
+      "mard_n": 70,
+      "mard_excluded_zero_reference_n": 6,
+      "negative_prediction_n": 0,
+      "group_rmse_p90_mg_dl": 437.8730412983963,
+      "score_mg_dl": 265.1676850193859,
+      "payload_float32_bytes": 16,
+      "portable_max_abs_error_mg_dl": 1.2505552149377763e-11,
+      "parameters": {}
+    },
+    {
+      "candidate_id": "ridge:{\"alpha\": 0.001}",
+      "algorithm": "ridge",
+      "parameters_json": "{\"alpha\": 0.001}",
+      "n": 76,
+      "mae_mg_dl": 281.27129842245586,
+      "rmse_mg_dl": 310.6179990752,
+      "bias_mg_dl": 30.964341103417013,
+      "mard_percent": 321.74362392913997,
+      "mard_n": 70,
+      "mard_excluded_zero_reference_n": 6,
+      "negative_prediction_n": 0,
+      "group_rmse_p90_mg_dl": 437.94350529516714,
+      "score_mg_dl": 265.19928597406,
+      "payload_float32_bytes": 16,
+      "portable_max_abs_error_mg_dl": 1.1823431123048067e-11,
+      "parameters": {
+        "alpha": 0.001
+      }
+    },
+    {
+      "candidate_id": "pls:{\"n_components\": 3}",
+      "algorithm": "pls",
+      "parameters_json": "{\"n_components\": 3}",
+      "n": 76,
+      "mae_mg_dl": 281.22204988541375,
+      "rmse_mg_dl": 310.59986372403955,
+      "bias_mg_dl": 30.975785169693864,
+      "mard_percent": 321.8175745958409,
+      "mard_n": 70,
+      "mard_excluded_zero_reference_n": 6,
+      "negative_prediction_n": 0,
+      "group_rmse_p90_mg_dl": 437.8730412983962,
+      "score_mg_dl": 265.16768501938583,
+      "payload_float32_bytes": 16,
+      "portable_max_abs_error_mg_dl": 1.5518253349000588e-11,
+      "parameters": {
+        "n_components": 3
+      }
+    },
+    {
+      "candidate_id": "svr_rbf:{\"C\": 10.0, \"epsilon\": 10.0, \"gamma\": 0.1}",
+      "algorithm": "svr_rbf",
+      "parameters_json": "{\"C\": 10.0, \"epsilon\": 10.0, \"gamma\": 0.1}",
+      "n": 76,
+      "mae_mg_dl": 317.8485243942212,
+      "rmse_mg_dl": 339.81315213695143,
+      "bias_mg_dl": 40.04653272501694,
+      "mard_percent": 319.0818525003813,
+      "mard_n": 70,
+      "mard_excluded_zero_reference_n": 6,
+      "negative_prediction_n": 0,
+      "group_rmse_p90_mg_dl": 471.9042943585226,
+      "score_mg_dl": 292.403125903678,
+      "payload_float32_bytes": 3120,
+      "portable_max_abs_error_mg_dl": 1.1368683772161603e-13,
+      "parameters": {
+        "C": 10.0,
+        "epsilon": 10.0,
+        "gamma": 0.1
+      }
+    }
+  ]
+}

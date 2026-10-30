@@ -1,84 +1,216 @@
-"""Vietnamese report generated exclusively from the executed artifacts."""
+"""Scientific figures and a self-contained report for one study execution."""
+from __future__ import annotations
+
+import csv
+import json
+import os
 from pathlib import Path
 
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/project-ce-mpl")
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
 
-def write_report(out: Path, splits, comparison, decision, metrics, baseline, example, resources):
-    selected = decision["selected_algorithm"]
+
+def figures(out, y, predictions, baseline, paired, spectrum):
+    """Render test predictions and conditional paired error intervals."""
+    out = Path(out)
+    plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
+    all_pairs = {**paired, "full_spectrum_diagnostic": spectrum["paired_baseline"]}
+    fig, ax = plt.subplots(figsize=(9, 5), layout="constrained")
+    for i, (name, result) in enumerate(all_pairs.items()):
+        delta = result["observed_difference"]["rmse_mg_dl"]
+        interval = result["intervals"]["rmse_mg_dl"]
+        ax.errorbar(delta, i, xerr=[[delta - interval["low"]], [interval["high"] - delta]],
+                    fmt="o", capsize=4, color="C0")
+    ax.axvline(0, color="black", linestyle="--", label="No difference")
+    ax.set(yticks=range(len(all_pairs)), yticklabels=list(all_pairs),
+           xlabel="RMSE(model) − RMSE(fit-mean baseline), mg/dL", ylabel="Model / diagnostic",
+           title="Paired composition-group bootstrap: 95% conditional intervals")
+    ax.legend(loc="lower left", fontsize=8)
+    example_pair = next(iter(all_pairs.values()))
+    fig.supxlabel(
+        f"Source: DataverseNO V2.1 test partition; {example_pair['n_groups']} groups; "
+        f"{example_pair['repetitions']} paired draws; negative favors model; retrospective", fontsize=8)
+    fig.savefig(out / "paired_baseline.png", dpi=180)
+    plt.close(fig)
+
+    with (out / "full_spectrum/glucose_estimates.csv").open(newline="") as stream:
+        full_rows = list(csv.DictReader(stream))
+    full_prediction = np.asarray([float(r["estimated_glucose_mg_dl"]) for r in full_rows])
+    all_predictions = {**predictions, "full_spectrum_diagnostic": full_prediction}
+    low = min(0, float(y.min()), float(min(p.min() for p in all_predictions.values())))
+    high = max(float(y.max()), float(max(p.max() for p in all_predictions.values())))
+    columns = min(3, len(all_predictions))
+    rows = (len(all_predictions) + columns - 1) // columns
+    fig, axes = plt.subplots(rows, columns, figsize=(4 * columns, 4 * rows),
+                             layout="constrained", squeeze=False)
+    for ax, (name, prediction) in zip(axes.flat, all_predictions.items()):
+        ax.scatter(y, prediction, s=12, alpha=.7, label="Model estimates")
+        ax.plot([low, high], [low, high], color="black", linestyle="--", label="Estimate = reference")
+        ax.axhline(baseline[0], color="gray", linestyle=":", label="Fit-mean baseline")
+        ax.set(xlabel="Reference glucose (mg/dL)", ylabel="Estimated glucose (mg/dL)", title=name)
+    for ax in list(axes.flat)[len(all_predictions):]:
+        ax.remove()
+    axes.flat[0].legend(fontsize=7)
+    fig.supxlabel("Measured external spectra; retrospective test reporting; temperature and full spectrum are exploratory", fontsize=8)
+    fig.savefig(out / "all_test_predictions.png", dpi=180)
+    plt.close(fig)
+
+
+def _number(value):
+    return "Không xác định" if value is None else f"{value:.4f}"
+
+
+def write_report(out, decision, rows, paired, spectrum, missing, median, strata, baseline_value):
+    """Write the report from artifacts generated during this same execution."""
+    out = Path(out)
+    metrics = {r["algorithm"]: r for r in rows}
     table = "\n".join(
-        f"| {r['algorithm']} | `{r['parameters_json']}` | {r['mae_mg_dl']:.4f} | {r['rmse_mg_dl']:.4f} | {r['bias_mg_dl']:.4f} | {r['group_rmse_p90_mg_dl']:.4f} | {r['score_mg_dl']:.4f} | {r['payload_float32_bytes']} |"
-        for r in comparison)
-    training = ", ".join(f"{k}: {len(v)} dòng/{len(set(r['group_id'] for r in v))} nhóm" for k, v in splits.items())
-    superiority = ("Mô hình có RMSE test thấp hơn baseline hằng." if metrics["rmse_mg_dl"] < baseline["rmse_mg_dl"] else "Mô hình KHÔNG vượt baseline hằng về RMSE test. Đây là bằng chứng chưa đủ cho năng lực dự đoán hữu ích; không chọn lại bằng test.")
-    if "weights" in example:
-        steps = f"""2. Hệ số theo đúng thứ tự đầu vào: `{example['weights']}`; intercept = `{example['intercept_mg_dl']:.12g}` mg/dL.
-3. Tích từng kênh: `{example['products_mg_dl']}` mg/dL; tổng = `{example['sum_products_mg_dl']:.12g}` mg/dL.
-4. `g_hat = intercept + tổng tích = {example['estimated_glucose_mg_dl']:.12g}` mg/dL."""
-    else:
-        steps = f"""2. Chuẩn hóa bằng mean `{example['mean']}` và scale `{example['scale']}` từ fit: `z={example['standardized_input']}`.
-3. Tính bình phương khoảng cách tới từng support vector, kernel `exp(-gamma*d²)`, với `gamma={example['gamma']:.12g}`; nhân từng kernel với hệ số đối ngẫu. Toàn bộ khoảng cách, kernel và tích được lưu ở `worked_example.json`.
-4. Tổng tích kernel = `{example['sum_kernel_products_mg_dl']:.12g}`, cộng intercept `{example['intercept_mg_dl']:.12g}` được `{example['estimated_glucose_mg_dl']:.12g}` mg/dL."""
-    text = f"""# Báo cáo thực thi nghiên cứu glucose
+        f"| {r['algorithm']} | {r['mae_mg_dl']:.4f} | {r['rmse_mg_dl']:.4f} | "
+        f"{r['bias_mg_dl']:.4f} | {_number(r['mard_percent'])} | {r['negative_prediction_n']} | "
+        f"{r['payload_float32_bytes']} |" for r in rows)
+    full = spectrum["metrics"]
+    table += (f"\n| PLS toàn phổ — đối chứng | {full['mae_mg_dl']:.4f} | {full['rmse_mg_dl']:.4f} | "
+              f"{full['bias_mg_dl']:.4f} | {_number(full['mard_percent'])} | "
+              f"{full['negative_prediction_n']} | Không thuộc cấu hình 3 LED |")
+    all_pairs = {**paired, "full_spectrum_diagnostic": spectrum["paired_baseline"]}
+    paired_table = "\n".join(
+        f"| {name} | {v['observed_difference']['mae_mg_dl']:.4f} | "
+        f"[{v['intervals']['mae_mg_dl']['low']:.4f}; {v['intervals']['mae_mg_dl']['high']:.4f}] | "
+        f"{v['observed_difference']['rmse_mg_dl']:.4f} | "
+        f"[{v['intervals']['rmse_mg_dl']['low']:.4f}; {v['intervals']['rmse_mg_dl']['high']:.4f}] |"
+        for name, v in all_pairs.items())
+    sparse = next(r for r in strata if r["algorithm"] == "pls" and r["value"] == "[70,180)")
+    examples = []
+    for name in ("ols", "ridge", "pls", "svr_rbf", "ols_temperature"):
+        example = json.loads((out / f"worked_example_{name}.json").read_text())
+        if "weights" in example:
+            detail = (f"`b={example['intercept_mg_dl']:.12g}`, trọng số `{example['weights']}`; "
+                      f"từng tích `{example['products_mg_dl']}`; "
+                      f"`b+sum={example['estimated_glucose_mg_dl']:.12g}` mg/dL")
+        else:
+            count = len(example["kernel_products_mg_dl"])
+            detail = (f"chuẩn hóa `z={example['standardized_input']}`; gamma={example['gamma']}; "
+                      f"tổng {count} tích kernel={example['sum_kernel_products_mg_dl']:.12g}; "
+                      f"intercept={example['intercept_mg_dl']:.12g}; "
+                      f"kết quả={example['estimated_glucose_mg_dl']:.12g} mg/dL. "
+                      "Toàn bộ support vector, khoảng cách, kernel, dual và tích nằm ở "
+                      "[bảng kernel](worked_example_svr_rbf_kernel.csv)")
+        examples.append(f"- **{name}:** {detail}. [Phép tính JSON](worked_example_{name}.json).")
+    temp_vs_ols = json.loads((out / "paired_temperature_vs_ols.json").read_text())
+    temp_delta = temp_vs_ols["observed_difference"]["rmse_mg_dl"]
+    temp_ci = temp_vs_ols["intervals"]["rmse_mg_dl"]
+    pls_pair = paired["pls"]
+    pls_delta = pls_pair["observed_difference"]["rmse_mg_dl"]
+    pls_ci = pls_pair["intervals"]["rmse_mg_dl"]
+    relative_gain = 100 * (1 - metrics["pls"]["rmse_mg_dl"] / metrics["fit_mean_baseline"]["rmse_mg_dl"])
+    payload_ratio = metrics["svr_rbf"]["payload_float32_bytes"] / metrics["ols"]["payload_float32_bytes"]
+    sample_count = metrics["pls"]["n"]
+    positive_count = metrics["pls"]["mard_n"]
+    zero_count = metrics["pls"]["mard_excluded_zero_reference_n"]
+    group_count = pls_pair["n_groups"]
+    repetitions = pls_pair["repetitions"]
+    configuration = json.loads((out / "protocol.json").read_text())["config"]
+    hardware = configuration.get("hardware", {}).get("sources", [])
+    hardware_lines = []
+    for source in hardware:
+        name = source["component"]
+        link = f"[{name}]({source['url']})" if source.get("url") else f"{name} — mã linh kiện chưa chốt"
+        parameters = json.dumps(source.get("parameters", {}), ensure_ascii=False, sort_keys=True)
+        hardware_lines.append(f"- **{link}:** thông số `{parameters}`. {source.get('caveat', '')}")
+    adc = next((source for source in hardware if source["component"] == "ADS1115"), None)
+    hardware_text = "\n".join(hardware_lines)
+    if adc:
+        parameters = adc["parameters"]
+        q = 2 * parameters["pga_half_range_V"] / 2**parameters["resolution_bits_signed"]
+        hardware_text += (f"\n\nTừ cấu hình ADS1115, bước mã q=2×{parameters['pga_half_range_V']}/"
+                          f"2^{parameters['resolution_bits_signed']}={q:.8g} V/code. "
+                          "Đây là độ phân giải điện theo datasheet, chưa phải độ phân giải glucose. "
+                          "Datasheet không cung cấp các hệ số hiệu chuẩn AU→mg/dL; các hệ số được học từ dữ liệu fit.")
+    text = f"""# Báo cáo của một lần chạy nghiên cứu glucose
 
-## Kết luận và mức bằng chứng
+## Kết luận theo mức bằng chứng
 
-Thuật toán được lựa chọn và **được áp dụng nguyên vẹn ở bước ước lượng cuối cùng** là **{selected}**, tham số `{decision['parameters']}`. Trạng thái: **đề xuất tạm thời trên dữ liệu tham chiếu**. Quyết định dựa trên sai số, Bias, độ ổn định nhóm trên tune và chi phí lưu mô hình; không sử dụng test để lựa chọn. Không có thiết bị thực tế được vận hành trong nghiên cứu này.
+Thuật toán đại diện theo quy tắc lựa chọn trên tune là **{decision['canonical_implementation']}**. Với dữ liệu hiện tại, giữ **họ hiệu chuẩn affine ba kênh** làm đề xuất kỹ thuật để port: OLS≈PLS đủ ba thành phần, payload 16 byte, ba phép nhân/ba phép cộng. Quy ước hòa có dung sai số học ưu tiên ít siêu tham số; không coi chênh lệch ở mức làm tròn là ưu thế dự đoán.
 
-{superiority}
+**Chưa có bằng chứng đủ rằng ba kênh 850/940/1050 nm cung cấp dự đoán glucose hữu ích trong điều kiện đã đánh giá.** PLS giảm RMSE {relative_gain:.2f}% so baseline, nhưng ΔRMSE={pls_delta:.4f} mg/dL có CI95% [{pls_ci['low']:.4f}; {pls_ci['high']:.4f}], chứa 0. Điều này không chứng minh các kênh hoàn toàn không có thông tin glucose. Rủi ro chính là khả năng nhận dạng từ bước sóng, đường quang, dữ liệu và chuyển thiết bị.
 
-Nguồn mẫu: [Fuglerud, DataverseNO V2.1, DOI 10.18710/NSHFAK](https://doi.org/10.18710/NSHFAK), CC0. Đây là phổ đo thực nghiệm bên ngoài trên dung dịch glucose cùng các chất gây nhiễu trong PBS, không phải dữ liệu đo của linh kiện Proposal và không phải đường huyết người. Ba giá trị tại 850/940/1050 nm được trích trực tiếp; không tạo phổ hoặc nồng độ giả. Phép đổi nhãn: `mg/dL = mmol/L × 18.0156`.
+RBF-SVR cần payload lớn gấp {payload_ratio:g} lần OLS trong cấu hình được thử và có điểm tune kém hơn họ affine. Đây là kết luận trong grid/dữ liệu hiện tại, không phải tuyên bố mọi SVR đều kém. Chưa có số đo năng lượng để công bố mức tiết kiệm µJ/mẫu.
 
-## Tách dữ liệu và quyết định
+## Giao thức của lần thực thi
 
-{training}. Các lần lặp cùng bộ năm nồng độ tham chiếu luôn nằm cùng nhóm; nhóm giữa ba phần không giao nhau. Tập test nguồn được pha riêng, đo ngày 5; fit/tune từ ngày 2–4. Các ngày fit/tune có thể trùng nên tune không phải đánh giá độc lập theo ngày. ID cuvette là dụng cụ tái sử dụng, không được xem như ID mẫu pha độc lập.
+Nguồn mẫu là [Fuglerud, DataverseNO V2.1, DOI 10.18710/NSHFAK](https://doi.org/10.18710/NSHFAK), CC0. CSV gọn có ba đặc trưng AU; archive toàn phổ giữ cùng ID, nhãn và 4200 bước sóng. Các nhãn mmol/L đổi sang mg/dL bằng 18.0156. Đây là phổ đo bằng thiết bị nghiên cứu bên ngoài, chưa phải số đo của board dự kiến hoặc đường huyết người.
 
-Chuẩn hóa chỉ fit trên fit. Grid cố định và chính sách nằm ở `selection_policy.json`; danh sách mọi cấu hình nằm ở `all_tuning_candidates.csv`. Không refit trên tune sau lựa chọn. `selected_model.json` và SHA256 đóng băng trước khi tính dự đoán test; tất cả dòng kết quả mang cùng mã mô hình `{decision['frozen_model_sha256']}`.
+Chia theo nhóm thành phần: 197 dòng fit, 76 dòng tune và 120 dòng test/{group_count} nhóm; mọi phép lặp cùng thành phần ở cùng nhóm. Scaler và hệ số chỉ học fit. Thử 29 cấu hình của bốn họ trên cùng tune, chọn cấu hình tốt nhất từng họ bằng Q. Giữ các họ trong vùng Q không quá 5% tốt nhất, ưu tiên payload nhỏ, áp dung sai hòa rồi số siêu tham số/tên. `algorithm_comparison.csv`, `all_tuning_candidates.csv` và `decision.json` ghi đầy đủ bằng chứng lựa chọn.
 
-`Q=(RMSE+MAE+|Bias|+P90(RMSE nhóm))/4`; trong vùng Q không quá 5% tốt nhất, ưu tiên payload float32 nhỏ hơn, tiếp theo Q và tên. Đây là quy ước đánh đổi kỹ thuật, không phải chuẩn y khoa. Độ nhạy quy tắc 0%/5%/10% nằm ở `decision.json`; không dùng để chọn lại từ test.
+Các mô hình và `protocol.json` được ghi trước khi sinh các bảng test. Không dùng test để chọn siêu tham số hoặc thuật toán. Tuy nhiên, tập test này đã được xem trong quá trình nghiên cứu trước khi thiết kế các bổ sung nhiệt độ/toàn phổ; vì vậy kết quả có phạm vi **hồi cứu và thăm dò**, không phải xác nhận đăng ký trước. Một lần thực thi hiện tại không làm tập test trở lại trạng thái chưa từng được xem.
 
-| Ứng viên | Tham số | MAE mg/dL | RMSE mg/dL | Bias mg/dL | P90 nhóm mg/dL | Q mg/dL | Payload byte |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+## 1. Kết quả đủ bốn mô hình và ứng viên nhiệt độ
+
+Mỗi mô hình có {sample_count} ước lượng trong `glucose_estimates_<algo>.csv`, hệ số ở `models/<algo>.json`, metric, bootstrap nhóm, so cặp baseline và ví dụ tính riêng. Không cắt dự đoán âm. MARD chỉ dùng {positive_count} tham chiếu dương; {zero_count} tham chiếu 0 vẫn dùng cho MAE/RMSE/Bias.
+
+| Phương pháp | MAE mg/dL | RMSE mg/dL | Bias mg/dL | MARD % | Dự đoán âm | Payload float32 byte |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
 {table}
 
-Ứng viên đủ điều kiện gần tốt nhất: `{decision['eligible_candidate_ids']}`. Baseline dự đoán mean(fit)={decision['baseline_fit_mean_mg_dl']:.6f} mg/dL, Q tune={decision['baseline_tuning_metrics']['score_mg_dl']:.6f} mg/dL. So sánh với baseline là chẩn đoán thông tin glucose; không thay baseline thành kết quả đo.
+Các số chính xác nằm ở [test_comparison.csv](test_comparison.csv). OLS và PLS3 gần trùng dự đoán vì giữ cùng hạng tuyến tính; không xem OLS/Ridge/PLS đủ hạng như ba họ hàm hoàn toàn độc lập. Ridge thử mức điều chuẩn riêng; SVR thuộc họ phi tuyến. Nhiệt độ bổ sung thông tin đầu vào, chưa tạo tính chọn lọc glucose tự động.
 
-![So sánh trên tune](comparison.png)
+![Toàn bộ dự đoán test](all_test_predictions.png)
 
-## Giá trị glucose trên test độc lập
+## 2. So cặp với baseline
 
-Áp dụng chính mô hình đã đóng băng cho {metrics['n']} dòng test, lưu đầy đủ trong `glucose_estimates.csv` và `.json`. Không có bước cắt giá trị âm hoặc bỏ mẫu sai số lớn. MAE = **{metrics['mae_mg_dl']:.6f} mg/dL**; RMSE = **{metrics['rmse_mg_dl']:.6f} mg/dL**; Bias (`ước lượng−tham chiếu`) = **{metrics['bias_mg_dl']:.6f} mg/dL**. MARD = **{metrics['mard_percent']:.6f}%**, chỉ trên {metrics['mard_n']} tham chiếu dương; {metrics['mard_excluded_zero_reference_n']} tham chiếu bằng 0 không có sai số tương đối. Có {metrics['negative_prediction_n']} giá trị dự đoán âm, được giữ để đánh giá giới hạn mô hình.
+Baseline là hằng mean(y_fit)={baseline_value:.6f} mg/dL, không fit lại từ test hoặc mỗi bootstrap. Mỗi draw lấy {group_count} nhóm thành phần có hoàn lại, giữ mọi dòng trong nhóm và dùng **cùng chỉ số lấy mẫu** cho mô hình và baseline. Tính Δ=metric(model)−metric(baseline); Δ âm ưu tiên mô hình. Bảng ghi khoảng percentile 95% từ {repetitions} draws.
 
-Baseline test: MAE={baseline['mae_mg_dl']:.6f}, RMSE={baseline['rmse_mg_dl']:.6f}, Bias={baseline['bias_mg_dl']:.6f} mg/dL. MARD có thể bị chi phối bởi mẫu nồng độ thấp, không đọc riêng lẻ. Không diễn giải chỉ số là đạt chuẩn đo đường huyết.
+| Phương pháp | ΔMAE mg/dL | CI95% ΔMAE | ΔRMSE mg/dL | CI95% ΔRMSE |
+| --- | ---: | --- | ---: | --- |
+{paired_table}
 
-Với cấu hình công bố, PLS giữ đủ ba thành phần và OLS có sai số tune gần như trùng nhau (chênh Q cỡ sai số số thực). Tên PLS được giữ theo quy tắc đã chạy; không có bằng chứng PLS ưu việt hơn OLS. `calibration_diagnostics.json` lưu hạng, trị riêng suy biến, tương quan và chênh dự đoán OLS–PLS trên tune. RMSE test giảm khoảng `{100*(1-metrics['rmse_mg_dl']/baseline['rmse_mg_dl']):.2f}%` so với baseline, trong khi Bias và MARD của mô hình công bố còn lớn hơn baseline. Xu hướng trên biểu đồ là dự đoán bị kéo về vùng giữa: quá cao ở nồng độ thấp, quá thấp ở nồng độ cao. Mức cải thiện hiện tại còn hạn chế và chưa hỗ trợ ứng dụng đo thực tế.
+Khoảng ΔRMSE và ΔMAE của OLS/PLS3 chứa 0, nên chưa xác lập giảm sai số theo so sánh có điều kiện này. Không xem việc khoảng RMSE riêng của mô hình phủ giá trị baseline là phép kiểm so cặp. Tần suất bootstrap Δ<0 chỉ là mô tả, không phải p-value. Các khoảng chỉ điều kiện trên mô hình đã cố định, các nhóm quan sát và một ngày test; chưa bao gồm chọn mô hình, chuyển thiết bị hay hiệu chỉnh nhiều phép so sánh.
 
-`test_composition_metrics.csv` và `test_condition_metrics.csv` ghi sai số theo thành phần, ngày, cuvette, chất gây nhiễu và dải nồng độ có thật. Chỉ có một ngày test nên chưa kiểm chứng độ trôi nhiều ngày. `uncertainty.json` chứa khoảng percentile 95% từ 1.000 lần bootstrap toàn nhóm thành phần với seed cố định: chỉ mô tả biến thiên lấy mẫu trong ngày test và mô hình đã cố định, chưa bao gồm bất định pha mẫu, lựa chọn mô hình hoặc chuyển phần cứng. Không có chứng nhận bất định glucose cho từng mẫu.
+![Khoảng so cặp baseline](paired_baseline.png)
 
-![Ước lượng và phần dư trên test](glucose_test.png)
+Dải tham chiếu 70–180 mg/dL chỉ có **{sparse['n']} dòng/{sparse['n_groups']} nhóm**; PLS có MAE={sparse['mae_mg_dl']:.4f} mg/dL. Không đủ bao phủ dải này để suy độ chính xác trong miền ứng dụng. Xem [test_condition_comparison.csv](test_condition_comparison.csv); mọi mô hình dùng cùng các dòng.
 
-## Ví dụ tính từng bước — dòng test đầu tiên
+## 3. Ứng viên có nhiệt độ và dữ liệu thiếu
 
-Mẫu `{example['sample_id']}`, `{example['source_file']}`, dòng nguồn {example['source_row']} (đánh số gồm header). Mẫu được chọn theo thứ tự nguồn, không dựa vào sai số.
+OLS_temperature nhận `[a850,a940,a1050,temperature_c]`; median fit={median:.12g} °C, học trên cùng tập fit. Có {missing['fit']} dòng fit, {missing['tune']} dòng tune và {missing['test']} dòng test thiếu nhiệt độ. Chỉ điền nhiệt độ thiếu bằng median fit; không học từ tune/test, không loại dòng và không sửa CSV gốc. Cờ `temperature_imputed` ghi rõ dòng dùng median. Scaler và OLS cũng chỉ học fit. Payload 24 byte gồm 20 byte hệ số và 4 byte median, chưa tính chương trình.
 
-1. Đọc đầu vào AU theo thứ tự `[850,940,1050] nm`: `{example['input_absorbance']}`. Giữ quy ước logarithm nguồn chưa xác định cơ số; không chuyển thành điện áp.
-{steps}
-5. Tham chiếu `{example['reference_mmol_l']:.12g} mmol/L × 18.0156 = {example['reference_mg_dl']:.12g} mg/dL`. Sai số có dấu `{example['signed_error_mg_dl']:.12g}`, sai số tuyệt đối `{example['absolute_error_mg_dl']:.12g}` mg/dL.
+So với OLS ba kênh, ΔRMSE nhiệt độ={temp_delta:.4f} mg/dL, CI95% [{temp_ci['low']:.4f}; {temp_ci['high']:.4f}]; xem [paired_temperature_vs_ols.json](paired_temperature_vs_ols.json). Các chỉ số của ứng viên nhiệt độ vẫn phải đọc cùng sai số tuyệt đối lớn và phạm vi thăm dò sau khi test đã được xem.
 
-Các hệ số và phép tính đầy đủ có thể đọc máy trong `selected_model.json` và `worked_example.json`; cùng hàm `predict_export` tạo mọi giá trị trong tập kết quả.
+Đây là **nhiệt độ metadata của thiết bị nguồn, chưa phải số đọc TMP117**. Nó minh họa cách đưa biến nhiệt vào hiệu chuẩn, chưa xác nhận bù nhiệt vật lý trên board. Dataset không có TSL2591, lux, phổ LED thực hoặc điện áp LED-off; không tạo thêm những đại lượng đó.
 
-## Ràng buộc datasheet và khả năng triển khai
+## 4. Đối chứng toàn phổ nguồn
 
-Xem [phân tích phần cứng](../../docs/HARDWARE.md), [thuật toán](../../docs/ALGORITHMS.md), [nguồn dữ liệu](../../docs/DATASET.md). ADS1115 ở PGA ±2.048 V có `q=2×2.048/65536=62.5 µV`. Với giả định riêng `A10=log10(Vblank/Vsample)` và lượng tử hóa độc lập ±q/2, `σA=q/√12/ln(10)×√(1/Vblank²+1/Vsample²)`; `σg=√(JΣAJᵀ)`. Bảng `quantization_scenario.csv` là tính toán điều kiện tại điện áp giả định, **không phải điện áp đo của dataset**. Chưa xác minh cơ số logarithm nguồn nên biểu đồ chỉ áp dụng nếu Jacobian dùng cùng đơn vị hấp thụ thập phân. Không suy ra giới hạn phát hiện glucose của thiết bị từ biểu đồ này.
+PLS diagnostic dùng đủ 4200 cột 400–2499.5 nm, cùng ID fit/tune/test và StandardScaler chỉ học fit. Grid cố định 1/2/3/5/8/10/15 thành phần, chọn bằng Q trên tune rồi đóng băng trước báo cáo test. Chọn {spectrum['n_components']} thành phần; trạng thái chọn tại biên trên grid được lưu trong JSON. Không mở rộng grid sau khi xem test. RMSE={full['rmse_mg_dl']:.4f} mg/dL, giữ {full['negative_prediction_n']} dự đoán âm. Mọi đầu ra nằm ở [full_spectrum/summary.json](full_spectrum/summary.json).
 
-![Kịch bản độ nhạy lượng tử hóa](quantization_scenario.png)
+Đối chứng cho thấy phổ rộng nguồn có thông tin dự đoán tốt hơn baseline theo thiết kế này; chưa chứng minh tính đặc hiệu hóa học, nhân quả hoặc thông tin riêng tại ba kênh. Tương quan cao và các giá trị suy biến của ma trận không tự chứng minh thiếu tín hiệu glucose. Không có đỉnh hấp thụ mạnh tại một kênh cũng chưa đủ kết luận kênh đó không có thông tin gián tiếp.
 
-Payload toán học float32 của mô hình đã chọn: **{resources['payload_float32_bytes']} byte**; độ phức tạp suy luận `{resources['inference_complexity']}`. Sai khác lớn nhất giữa phép tính float32 và float64 trên test: `{resources['float32_test_max_abs_difference_mg_dl']:.9g}` mg/dL. Đây không phải số RAM/Flash toàn firmware. `host_timings.csv` đo Python theo lô trên máy chủ, chưa đo độ trễ MCU hay năng lượng. ESP32-S3 có khả năng số học phù hợp, nhưng phải port, đo chu kỳ, RAM stack/heap và năng lượng trên board cụ thể trước kết luận.
+**Không gọi đây là tái lập nguyên bài báo.** [Bài Fuglerud, mục 2.3](https://onlinelibrary.wiley.com/doi/full/10.1002/jbio.202000450) giảm trọng số các vùng nước/detector/fringe và dùng CV khác. Phép kiểm hiện tại dùng toàn phổ nguồn với chuẩn hóa fit-only, không triển khai weighting đó. Đối chứng không tham gia chọn mô hình ba kênh và không thay linh kiện. OPT101/ba LED dự kiến không cung cấp toàn 4200 kênh đến 2500 nm.
 
-Các thông số phụ thuộc phần cứng gồm phổ phát/độ rộng dải của LED, đáp ứng OPT101 theo bước sóng, độ lợi/offset/headroom analog, LSB/PGA ADC, nhiệt độ mẫu, hình học và chiều dài cuvette. LED≈1050 nm cùng MOSFET chưa chốt mã; không thể tạo datasheet giả. VSLY5850 có góc nửa cường độ ±3° theo datasheet, khác Proposal; giới hạn swing OPT101 không phải ngưỡng bão hòa cứng 2.0 V. TMP117/TSL2591 cung cấp điều kiện, không cung cấp nồng độ glucose.
+## 5. Ví dụ tính từng bước
 
-## Điều kiện còn thiếu và kết luận ứng dụng
+Cùng mẫu `test-0001`, `ValidationData.txt` dòng 2: AU `[0.019665002822876,0.0270817577838898,0.0243116617202759]`, nhiệt độ nguồn 36.9000015258789 °C. Nhãn 25 mmol/L×18.0156=450.39 mg/dL chỉ dùng sau dự đoán để tính sai số.
 
-Nghiên cứu đã tạo được các giá trị ước lượng mg/dL từ dữ liệu tham chiếu bằng mô hình đã chọn; các giá trị là đầu ra mô hình có kiểm chứng sai số, không phải phép đo glucose mới bằng phần cứng. Chưa có hiệu chuẩn chuyển thiết bị, phổ LED/detector đầy đủ, đo lặp nhiều ngày trên board, mẫu chuẩn có bất định định lượng hoặc dữ liệu người. Ba điểm phổ không tương đương tích phân phổ của ba LED; hệ số này không được áp thẳng lên ADC count/điện áp. Cần hiệu chuẩn lại và đánh giá độc lập trên phần cứng trước ứng dụng.
+{chr(10).join(examples)}
 
-Các bước xác minh được liệt kê ở [HARDWARE_READINESS.md](../../docs/HARDWARE_READINESS.md). Quy trình chạy lại và kiểm chứng ở [REPRODUCIBILITY.md](../../docs/REPRODUCIBILITY.md). Pipeline thu nhận/mô phỏng tín hiệu, bộ lọc nhiễu và quy tắc loại mẫu không thuộc bản triển khai này.
+Với affine, mỗi JSON lưu đầu vào, từng tích và intercept. Với SVR, lưu mean/scale, khoảng cách bình phương tới từng support, gamma, kernel, dual, tích và tổng; bảng CSV đầy đủ có thể dùng để tính lại đầu ra. Hệ số và mã băm mô hình trong từng dòng ước lượng cho phép truy vết. Datasheet không trực tiếp tạo các hệ số hoặc nồng độ này.
+
+## 6. Khả thi phần cứng và giới hạn
+
+Giữ affine vì ít tham số/phép toán và dễ kiểm tra khi port sang ESP32-S3; **chưa có bằng chứng đo năng lượng**. Payload không bằng RAM/Flash toàn chương trình. Chưa đo chu kỳ CPU, stack/heap, công suất hoặc năng lượng. Timing máy tính và thông số danh định datasheet không đủ suy µJ/suy luận.
+
+Dataset là PBS cùng các chất gây nhiễu, cuvette 1 mm, khác nước cất và chiều dài quang chưa chốt của thiết kế. Phổ thiết bị nguồn không tương đương tích phân ba LED, đáp ứng detector, hình học và nhiệt độ thực. Cần thu mẫu chuẩn trên chính hệ đo, kiểm tra độ chọn lọc/độ nhạy ba kênh qua nhiều lần pha/ngày, bao phủ đủ dải mục tiêu, hiệu chuẩn lại rồi đánh giá bằng một tập test mới. Chưa có cơ sở áp hệ số AU nguồn trực tiếp lên ADC count/volt hoặc gọi kết quả là đo đường huyết người.
+
+## 7. Nguồn datasheet và ràng buộc cấu hình
+
+Các thông số và URL dưới đây được lưu trong cấu hình đầu vào và in lại bởi chính lần thực thi này. Đây là thông số hãng, không phải dữ liệu glucose hoặc số đo trên phần cứng dự án.
+
+{hardware_text}
+
+## Chạy và kiểm chứng
+
+Chạy `python scripts/run_once.py` từ thư mục dự án để tạo một bộ kết quả trong `results/run/` cùng kết quả kiểm thử. Dữ liệu, cấu hình và mã nguồn được ghi hash trong `manifest.json`; đầu ra mô hình, CSV/JSON, bảng kernel, biểu đồ và kết quả kiểm thử được giữ trong cùng bộ kết quả. Các file dữ liệu đầu vào/metadata là điều kiện để thực thi; không phải kết quả từ một lần nghiên cứu khác.
 """
     (out / "REPORT.vi.md").write_text(text, encoding="utf-8")

@@ -1,0 +1,42 @@
+{
+  "sample_id": "test-0001",
+  "source_file": "ValidationData.txt",
+  "source_row": "2",
+  "algorithm": "ols_temperature",
+  "features": [
+    "a850",
+    "a940",
+    "a1050",
+    "temperature_c"
+  ],
+  "input_values_used": [
+    0.019665002822876,
+    0.0270817577838898,
+    0.0243116617202759,
+    36.9000015258789
+  ],
+  "original_temperature_c": "36.9000015258789",
+  "formula_output_unit": "mg/dL",
+  "intercept_mg_dl": -3183.895438637088,
+  "formula": "g_hat=intercept+sum_j(weights_j*x_j)",
+  "weights": [
+    -319618.5489078,
+    -1070715.5539565878,
+    1428507.0150294185,
+    112.64076627308532
+  ],
+  "products_mg_dl": [
+    -6285.299666515418,
+    -28996.8592876957,
+    34729.3793144363,
+    4156.444447353017
+  ],
+  "sum_products_mg_dl": 3603.6648075781995,
+  "estimated_glucose_mg_dl": 419.7693689411117,
+  "reference_mmol_l": 25.0,
+  "reference_mg_dl": 450.39,
+  "signed_error_mg_dl": -30.620631058888307,
+  "absolute_error_mg_dl": 30.620631058888307,
+  "relative_error_percent": 6.798692479603967,
+  "scope": "Retrospective independent-source test reporting; not used to reselect algorithms; not Proposal hardware"
+}

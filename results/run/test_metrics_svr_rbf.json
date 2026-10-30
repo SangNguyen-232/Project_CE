@@ -1,0 +1,10 @@
+{
+  "n": 120,
+  "mae_mg_dl": 231.32290370803193,
+  "rmse_mg_dl": 291.31704621902156,
+  "bias_mg_dl": 77.43461520358923,
+  "mard_percent": 44.36792681566482,
+  "mard_n": 87,
+  "mard_excluded_zero_reference_n": 33,
+  "negative_prediction_n": 0
+}

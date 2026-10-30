@@ -4,7 +4,7 @@ Tài liệu này giải thích các kiến thức thực sự tham gia bản tri
 
 Bốn ứng viên là **OLS đa biến, Ridge, PLS1 và RBF-SVR**. Lần chạy tham chiếu giữ **PLS1 với ba thành phần** làm mô hình được áp dụng cuối cùng. PLS giữ đủ ba thành phần và OLS gần như tương đương trên dữ liệu này; tên PLS được giữ theo quy tắc đã thực thi, không phải bằng chứng PLS ưu việt hơn OLS.
 
-Điểm phải phân biệt xuyên suốt: **datasheet mô tả linh kiện; dataset cung cấp các cặp phép đo–nồng độ để học hiệu chuẩn**. Các hệ số hồi quy không được lấy từ datasheet. Tài liệu nguồn đầy đủ ở [SOURCES.md](SOURCES.md), phân tích phương pháp ở [ALGORITHMS.md](ALGORITHMS.md); mọi số liệu tái dựng PLS nằm trong [worked_pls_trace.json](../results/explanation/worked_pls_trace.json).
+Điểm phải phân biệt xuyên suốt: **datasheet mô tả linh kiện; dataset cung cấp các cặp phép đo–nồng độ để học hiệu chuẩn**. Các hệ số hồi quy không được lấy từ datasheet. Tài liệu nguồn đầy đủ ở [SOURCES.md](SOURCES.md), phân tích phương pháp ở [ALGORITHMS.md](ALGORITHMS.md); mọi số liệu tái dựng PLS nằm trong [worked_pls_trace.json](../results/run/worked_example_pls.json).
 
 ## 1. Kiến thức quang học: phép đo nào có liên hệ với glucose?
 
@@ -90,7 +90,7 @@ Phép hồi quy affine dùng tích vô hướng `xᵀw = Σj xjwj`, cộng inter
 
 Phân rã SVD viết `X = UΣVᵀ`. Các singular value trong Σ giúp nhận biết hướng dữ liệu mạnh/yếu và tính nghiệm bình phương tối thiểu ổn định hơn việc tự nghịch đảo `XᵀX`. Giả nghịch đảo `X⁺` cho nghiệm ngay cả trong một số trường hợp không có nghịch đảo thông thường; ký hiệu công thức không có nghĩa mã bắt buộc tạo ma trận nghịch đảo.
 
-Ma trận fit sau chuẩn hóa có hạng 3; singular values xấp xỉ `24.29458, 0.65537, 0.58628`, số điều kiện khoảng `41.44`. Đây là chẩn đoán hình học dữ liệu, không phải chỉ số độ chính xác glucose. Số liệu đầy đủ ở [calibration_diagnostics.json](../results/reference_run/calibration_diagnostics.json).
+Ma trận fit sau chuẩn hóa có hạng 3; singular values xấp xỉ `24.29458, 0.65537, 0.58628`, số điều kiện khoảng `41.44`. Đây là chẩn đoán hình học dữ liệu, không phải chỉ số độ chính xác glucose. Số liệu đầy đủ ở [calibration_diagnostics.json](../results/run/calibration_diagnostics.json).
 
 Khi PLS giữ đủ ba hướng độc lập, mô hình tuyến tính của nó có thể gần như trùng OLS. Chênh dự đoán hai ứng viên trên tune hiện tại chỉ khoảng `3×10⁻¹² mg/dL`; chênh nhỏ này không có ý nghĩa thực nghiệm.
 
@@ -159,7 +159,7 @@ Với mẫu test `test-0001`, tính lại từ mô hình fit cho:
 - `ȳ=416.8279431472 mg/dL`.
 - `ŷ=416.8279431472+19.5866369004+57.1628403143−1.0265801362 ≈ 492.5508402257 mg/dL`.
 
-Các số μ,s,R,q đến từ **197 mẫu fit có nhãn**, không từ datasheet. Cách tính đầy đủ đến từng phần tử được lưu ở [worked_pls_trace.json](../results/explanation/worked_pls_trace.json); tham chiếu test 450.39 mg/dL chỉ được dùng sau phép dự đoán để kiểm tra sai số.
+Các số μ,s,R,q đến từ **197 mẫu fit có nhãn**, không từ datasheet. Cách tính đầy đủ đến từng phần tử được lưu ở [worked_pls_trace.json](../results/run/worked_example_pls.json); tham chiếu test 450.39 mg/dL chỉ được dùng sau phép dự đoán để kiểm tra sai số.
 
 ### 8.4. Vì sao có thể gộp thành ba hệ số?
 
@@ -207,7 +207,7 @@ Hệ số hồi quy được học trong fit; siêu tham số như α, h, C, ε,
 
 Trong các ứng viên có `Q≤1.05×Qmin`, ưu tiên payload float32 nhỏ nhất; tiếp theo Q và tên nếu còn hòa. PLS3 và OLS cùng payload 16 byte, Q chỉ khác khoảng `6×10⁻¹⁴ mg/dL`. Tên PLS được giữ theo phép so đã chạy; mức chênh này chỉ là làm tròn. Không đổi lựa chọn sau khi biết test để tạo câu chuyện thuật toán tốt hơn.
 
-Sau lựa chọn, mô hình fit được giữ nguyên, không fit lại trên tune. `selected_model.json` và hash được ghi trước tính dự đoán test. Quy tắc và grid nằm ở [config/study.json](../config/study.json), tất cả điểm số ở [algorithm_comparison.csv](../results/reference_run/algorithm_comparison.csv).
+Sau lựa chọn, mô hình fit được giữ nguyên, không fit lại trên tune. `selected_model.json` và hash được ghi trước tính dự đoán test. Quy tắc và grid nằm ở [config/study.json](../config/study.json), tất cả điểm số ở [algorithm_comparison.csv](../results/run/algorithm_comparison.csv).
 
 ### 10.3. Ví dụ chung cho bốn thuật toán
 
@@ -220,7 +220,7 @@ Mẫu tune `cal-0001` có đầu vào `[0.0199048519134521,0.0274149477481842,0.
 | PLS1 | 3 thành phần | 409.76999638127205 |
 | RBF-SVR | C=10, ε=10 mg/dL, γ=0.1 | 423.37762524834045 |
 
-Ví dụ này được chọn theo thứ tự nguồn, thể hiện cả lỗi lớn, không dựa vào một mẫu dự đoán đẹp. Nó thuộc **tune**, không phải bằng chứng test độc lập. Toàn bộ phép tái tính và thông tin nguồn mẫu có ở [worked_pls_trace.json](../results/explanation/worked_pls_trace.json).
+Ví dụ này được chọn theo thứ tự nguồn, thể hiện cả lỗi lớn, không dựa vào một mẫu dự đoán đẹp. Nó thuộc **tune**, không phải bằng chứng test độc lập. Toàn bộ phép tái tính và thông tin nguồn mẫu có ở [worked_pls_trace.json](../results/run/worked_example_pls.json).
 
 ## 11. Chỉ số sai số, baseline và độ bất định
 
@@ -230,9 +230,9 @@ MARD là `100×mean(|ei|/yi)` **chỉ với yi>0**. Không chia cho nhãn 0, kh�
 
 Ví dụ thật `test-0001`: `ŷ=492.550840225668`, `y=450.39 mg/dL`. Sai số có dấu và tuyệt đối cùng bằng `42.16084022566804 mg/dL`; sai số tương đối bằng `9.360962771302212%`. Một mẫu này không đại diện độ chính xác toàn tập. Trên cả test, MAE≈227.37 mg/dL, RMSE≈275.49 mg/dL, Bias≈90.21 mg/dL và MARD≈48.89%.
 
-Baseline luôn dự đoán `mean(yfit)=416.82794314720815 mg/dL`, không xem ba AU. Baseline giúp kiểm tra mô hình có thêm thông tin hữu ích so việc chỉ đoán trung bình hay không. Mô hình được chọn giảm RMSE test khoảng 4.47%, nhưng Bias và MARD xấu hơn baseline. Do đó chưa có bằng chứng đủ mạnh để sử dụng đo glucose thực tế. Các số chính xác ở [test_metrics.json](../results/reference_run/test_metrics.json).
+Baseline luôn dự đoán `mean(yfit)=416.82794314720815 mg/dL`, không xem ba AU. Baseline giúp kiểm tra mô hình có thêm thông tin hữu ích so việc chỉ đoán trung bình hay không. Mô hình được chọn giảm RMSE test khoảng 4.47%, nhưng Bias và MARD xấu hơn baseline. Do đó chưa có bằng chứng đủ mạnh để sử dụng đo glucose thực tế. Các số chính xác ở [test_metrics.json](../results/run/test_metrics_pls.json).
 
-Để khảo sát bất định lấy mẫu, bootstrap lấy lại **35 nhóm test với hoàn lại**, giữ nguyên mọi dòng lặp trong nhóm; tính lại chỉ số 1000 lần và lấy các phân vị 2.5%/97.5%. Khoảng này là khoảng có điều kiện trên mô hình đã cố định, hỗn hợp mẫu quan sát và một ngày test. Nó không bao gồm mọi bất định pha mẫu, lựa chọn mô hình, chuyển thiết bị, tương lai nhiều ngày hoặc người bệnh; không phải khoảng dự đoán cho từng mẫu. Kết quả ở [uncertainty.json](../results/reference_run/uncertainty.json).
+Để khảo sát bất định lấy mẫu, bootstrap lấy lại **35 nhóm test với hoàn lại**, giữ nguyên mọi dòng lặp trong nhóm; tính lại chỉ số 1000 lần và lấy các phân vị 2.5%/97.5%. Khoảng này là khoảng có điều kiện trên mô hình đã cố định, hỗn hợp mẫu quan sát và một ngày test. Nó không bao gồm mọi bất định pha mẫu, lựa chọn mô hình, chuyển thiết bị, tương lai nhiều ngày hoặc người bệnh; không phải khoảng dự đoán cho từng mẫu. Kết quả ở [uncertainty.json](../results/run/uncertainty_pls.json).
 
 ## 12. Số học máy tính, tài nguyên, tái lập và phạm vi ứng dụng
 

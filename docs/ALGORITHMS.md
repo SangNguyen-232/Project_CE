@@ -1,6 +1,6 @@
 # Phân tích bốn phương pháp ước lượng glucose
 
-Tài liệu này mô tả các giả thuyết và phương pháp trước khi diễn giải kết quả. Các giá trị đo tham chiếu là phổ dung dịch từ thiết bị của tác giả bộ dữ liệu, không phải dữ liệu đo bằng Yolo UNO/OPT101. Mục tiêu là kiểm tra năng lực dự đoán từ ba đặc trưng tại 850, 940 và 1050 nm, sau đó đánh giá điều kiện chuyển sang phần cứng trong Proposal.
+Tài liệu này mô tả phương pháp thực thi hiện hành và các giới hạn diễn giải. Các bổ sung đã được thiết kế sau khi test từng được xem, nên nghiên cứu mang phạm vi hồi cứu/thăm dò, không phải đăng ký trước. Các giá trị đo tham chiếu là phổ dung dịch từ thiết bị của tác giả bộ dữ liệu, không phải dữ liệu đo bằng Yolo UNO/OPT101. Mục tiêu là kiểm tra năng lực dự đoán từ ba đặc trưng tại 850, 940 và 1050 nm, sau đó đánh giá điều kiện chuyển sang phần cứng trong Proposal.
 
 ## 1. Bài toán và cơ sở hiệu chuẩn
 
@@ -54,21 +54,21 @@ Nguồn: [SVR 1.2.2](https://scikit-learn.org/1.2/modules/generated/sklearn.svm.
 
 ## 6. Thiết kế so sánh có thể kiểm tra
 
-Tất cả phương pháp dùng cùng ba đầu vào và cùng nhãn. Không thêm nhiệt độ hoặc chất gây nhiễu chỉ cho một ứng viên. Các biến điều kiện của dataset chỉ phục vụ mô tả, phân nhóm và phân tích sai số; không đưa thành phần hóa học tham chiếu vào đầu vào để suy glucose. Chuẩn hóa đặc trưng là một phần hiệu chuẩn số học, không phải bộ lọc tín hiệu hoặc quy tắc loại mẫu.
+Bốn ứng viên chính dùng cùng ba đầu vào và cùng nhãn. Nồng độ các chất gây nhiễu không được làm predictor. OLS có nhiệt độ là ứng viên bổ sung thăm dò, dùng cùng split và nhãn; median nhiệt độ thiếu chỉ học từ fit. PLS toàn phổ là đối chứng riêng và không tham gia lựa chọn bốn họ ba kênh. Chuẩn hóa đặc trưng là một phần hiệu chuẩn số học, không phải bộ lọc tín hiệu hoặc quy tắc loại mẫu.
 
 Tập nguồn calibration được chia theo **nhóm thành phần** thành fit và tune; các phép đo lặp cùng hỗn hợp được giữ trong cùng nhóm. Tập nguồn validation dành riêng làm test; kiểm tra và ghi lại giao nhóm với calibration. Nếu các thành phần giống nhau giữa hai tệp, cần mô tả đây là đánh giá lặp/ngày khác chứ không được gọi thành phần chưa từng thấy. Tách theo cuvette đơn thuần không đủ vì cuvette được tái sử dụng cho nhiều hỗn hợp. Nguồn phương pháp: [scikit-learn, cross-validation với dữ liệu có nhóm](https://scikit-learn.org/1.2/modules/cross_validation.html#group-shuffle-split).
 
-Trình tự bắt buộc: khai báo cấu hình và quy tắc → fit từng ứng viên → chọn siêu tham số/ứng viên bằng tune → đóng băng mô hình cuối cùng, tham số và mã băm → mở test và ước lượng → báo cáo. Lần thực thi này giữ nguyên mô hình học từ **fit**: không refit trên tune hoặc test. Không dùng kết quả test để chọn lại ứng viên. Một tập tune nhỏ không thay thế xác thực nhiều ngày.
+Trình tự trong mỗi lần chạy: đọc cấu hình → fit từng ứng viên → chọn siêu tham số/đại diện bằng tune → đóng băng các mô hình và mã băm → tính ước lượng test → báo cáo. Các mô hình không học nhãn test; việc này không đồng nghĩa tập test chưa từng được nhà nghiên cứu xem trước các sửa đổi. Lần thực thi này giữ nguyên mô hình học từ **fit**: không refit trên tune hoặc test. Không dùng kết quả test để chọn lại ứng viên. Một tập tune nhỏ không thay thế xác thực nhiều ngày.
 
 Grid cố định trong `config/study.json`: OLS không grid; Ridge `α∈{0.001,0.01,0.1,1,10,100,1000}`; PLS `h∈{1,2,3}` trong hạng cho phép; RBF-SVR `C∈{10,100,1000}`, `ε∈{1,10}` mg/dL, `γ∈{scale,0.1,1}`. Với `gamma=scale`, thư viện dùng `1/(p × Var(Z))` trên dữ liệu fit sau chuẩn hóa. Đây là lựa chọn thăm dò có giới hạn, không phải tối ưu toàn cục hoặc giá trị sinh học.
 
-Quy tắc quyết định được lưu trước khi chạy trong `config/study.json`. Với mỗi nhóm thành phần `g` trong tune, tính `RMSE_g`; lấy phân vị 90% giữa các nhóm (mỗi nhóm một giá trị). Đặt
+Quy tắc hiện hành được lưu trong `config/study.json`; dung sai hòa là sửa đổi sau phản biện khi test đã từng được xem, không phải bằng chứng đăng ký trước. Với mỗi nhóm thành phần `g` trong tune, tính `RMSE_g`; lấy phân vị 90% giữa các nhóm (mỗi nhóm một giá trị). Đặt
 
 `Q = (RMSE + MAE + |Bias| + percentile90_g(RMSE_g))/4`.
 
-Trong mỗi họ, chọn siêu tham số có `Q` nhỏ nhất; sau đó lấy ứng viên tốt nhất của mỗi họ. Tạo tập gần tốt nhất `Q ≤ 1.05 × min(Q)`; chọn payload float32 ít byte nhất, tiếp theo `Q` nhỏ nhất và tên thuật toán theo thứ tự cố định nếu còn hòa. Quy tắc luôn có ít nhất một ứng viên hữu hạn. `Q` dùng cùng đơn vị mg/dL, kết hợp sai số tổng, sai lệch có hướng và điều kiện nhóm khó hơn. Bốn trọng số bằng nhau và biên 5% là **quy ước đánh đổi kỹ thuật**, không phải chuẩn xác nhận khoa học hay lâm sàng. Payload affine chỉ tính các hệ số gộp; payload SVR tính cả scaler và support vectors. RAM/Flash toàn chương trình, điều kiện hiệu chuẩn và chuyển miền được đánh giá trong báo cáo khả thi, không được giả lập thành số đo để đưa vào điểm.
+Trong mỗi họ, chọn siêu tham số có `Q` nhỏ nhất; sau đó lấy ứng viên tốt nhất của mỗi họ. Tạo tập gần tốt nhất `Q ≤ 1.05 × min(Q)` với dung sai nhỏ theo cấu hình; ưu tiên payload float32 nhỏ nhất. Trong nhóm cùng payload, xem Q là hòa khi chênh lệch không quá `atol + rtol×|Qmin|`, rồi ưu tiên ít siêu tham số và tên. Giá trị hiện hành là `atol=1e-8 mg/dL`, `rtol=1e-10`. Nhờ đó OLS và PLS3 được nhìn nhận như hòa số học; OLS là triển khai đại diện gọn của họ affine. Quy tắc luôn có ít nhất một ứng viên hữu hạn. `Q` dùng cùng đơn vị mg/dL, kết hợp sai số tổng, sai lệch có hướng và điều kiện nhóm khó hơn. Bốn trọng số bằng nhau và biên 5% là **quy ước đánh đổi kỹ thuật**, không phải chuẩn xác nhận khoa học hay lâm sàng. Payload affine chỉ tính các hệ số gộp; payload SVR tính cả scaler và support vectors. RAM/Flash toàn chương trình, điều kiện hiệu chuẩn và chuyển miền được đánh giá trong báo cáo khả thi, không được giả lập thành số đo để đưa vào điểm.
 
-Baseline dự đoán hằng `mean(y_fit)` được tính cùng chỉ số và `Q`; baseline không thuộc bốn ứng viên. Nếu mô hình được chọn không vượt baseline trên test, quyết định vẫn được giữ để tránh dùng test chọn lại nhưng kết luận phải nêu rõ bằng chứng dự đoán còn yếu. Có thể báo độ nhạy với biên gần tốt nhất 0%/5%/10% từ tune như chẩn đoán; không chọn lại từ test. Mô hình chỉ được đề xuất tạm thời nếu chưa vượt baseline trên đánh giá độc lập hoặc chưa có dữ liệu phần cứng tương ứng. Không dùng runtime Python trên máy tính để suy thời gian ESP32-S3; không suy số năng lượng từ MHz.
+Baseline dự đoán hằng `mean(y_fit)` được tính các chỉ số test và dùng cho so cặp bootstrap; baseline không thuộc bốn ứng viên. Nếu mô hình được chọn không vượt baseline trên test, quyết định vẫn được giữ để tránh dùng test chọn lại nhưng kết luận phải nêu rõ bằng chứng dự đoán còn yếu. Không dùng kết quả test để đổi biên gần tốt nhất, dung sai hoặc cấu hình; thay đổi phương pháp cần được ghi rõ là thăm dò mới. Mô hình chỉ được đề xuất tạm thời nếu chưa vượt baseline trên đánh giá độc lập hoặc chưa có dữ liệu phần cứng tương ứng. Không dùng runtime Python trên máy tính để suy thời gian ESP32-S3; không suy số năng lượng từ MHz.
 
 ## 7. Chỉ số, độ bất định và trường hợp không hợp lý
 
@@ -76,7 +76,7 @@ Với `ei=ŷi−yi`, `MAE=mean(|e|)`, `RMSE=sqrt(mean(e²))`, `Bias=mean(e)`. `M
 
 Không cắt dự đoán âm về 0 và không loại mẫu sai số lớn sau khi nhìn nhãn. Lưu dự đoán thô, báo số dự đoán âm và ngoài phạm vi hiệu chuẩn như giới hạn mô hình. Trạng thái diễn giải đầu ra không phải pipeline kiểm soát chất lượng tín hiệu đã bị loại khỏi phạm vi.
 
-Đánh giá ổn định bằng sai số theo nhóm thành phần/ngày/điều kiện có thật; không tự bổ sung nhiệt độ còn thiếu. Khoảng tin cậy bootstrap nên lấy lại **nhóm** cùng các lần lặp thay vì lấy độc lập từng dòng. Khoảng percentile 95% mô tả bất định lấy mẫu có điều kiện trên mô hình đã đóng băng và số nhóm của dataset; không bao gồm độ bất định pha mẫu, chuyển thiết bị, chọn mô hình, nhiệt độ chưa đo hay độ bất định trên người. Một ngày test không cung cấp ước lượng tin cậy độ trôi giữa nhiều ngày.
+Đánh giá ổn định bằng sai số theo nhóm thành phần/ngày/điều kiện có thật; không tạo số đo nhiệt độ giả. Trong ứng viên nhiệt độ, giá trị thay thế median fit được ghi rõ bằng cờ imputation, không được mô tả là nhiệt độ đã đo. Khoảng tin cậy bootstrap nên lấy lại **nhóm** cùng các lần lặp thay vì lấy độc lập từng dòng. Khoảng percentile 95% mô tả bất định lấy mẫu có điều kiện trên mô hình đã đóng băng và số nhóm của dataset; không bao gồm độ bất định pha mẫu, chuyển thiết bị, chọn mô hình, nhiệt độ chưa đo hay độ bất định trên người. Một ngày test không cung cấp ước lượng tin cậy độ trôi giữa nhiều ngày.
 
 ## 8. Điều kiện đưa lên phần cứng
 
@@ -84,8 +84,16 @@ Mô hình tuyến tính là mục tiêu port đơn giản nhất vì gộp đư�
 
 Đầu vào từ phần cứng chỉ được dùng sau khi định nghĩa và kiểm chứng cùng biểu diễn quang như hiệu chuẩn. Không dùng trực tiếp hệ số học từ AU của máy quang phổ lên ADC count hoặc điện áp. LED thứ ba và MOSFET chưa có mã linh kiện nên chưa thể khẳng định BOM hoàn chỉnh; độ phân giải 16 bit không quy đổi thành mg/dL khi chưa biết độ nhạy hệ thống. Đề xuất thuật toán trong nghiên cứu này là quyết định phần mềm trên dữ liệu tham chiếu, không xác nhận thiết bị đo đường huyết.
 
-## 9. Diễn giải quyết định của lần chạy tham chiếu
+## 9. Quyết định và đánh giá hiện hành
 
-Lần chạy đóng gói chọn PLS1 với ba thành phần theo đúng quy tắc đã khai báo. Với ba đầu vào đủ hạng, PLS giữ ba thành phần cho kết quả gần như OLS về mặt toán học. Trong bảng thực thi, Q của hai mô hình chỉ khác khoảng `6×10⁻¹⁴ mg/dL`, nhỏ hơn mọi ý nghĩa thực nghiệm; đây là ảnh hưởng làm tròn số thực, không phải bằng chứng PLS chính xác hơn OLS. Không đổi thuật toán sau khi xem test để tạo ra một câu chuyện lựa chọn đẹp hơn. Quyết định thực chất ủng hộ tiếp tục khảo sát **hiệu chuẩn affine ba kênh**, ở mức đề xuất tạm thời.
+Lần thực thi hiện hành chọn **OLS làm đại diện họ affine ba kênh**, với dung sai hòa đã ghi trong cấu hình. PLS1 đủ ba thành phần gần tương đương OLS; chênh số lẻ không phải bằng chứng PLS tốt hơn. Các cấu hình tốt nhất từng họ đều được đóng băng rồi xuất đủ 120 dự đoán test, sai số, bootstrap nhóm và ví dụ tính trong [results/run](../results/run/REPORT.vi.md). Không cần kết quả hoặc mô hình lịch sử để chạy.
 
-Trên test, mô hình giảm RMSE so với baseline trung bình khoảng 4,5%, nhưng Bias và MARD xấu hơn baseline. Sai số tuyệt đối vẫn rất lớn; cải thiện một chỉ số không đủ để kết luận mô hình có thể đo glucose thực tế. Các con số chính xác và mọi giá trị ước lượng nằm trong báo cáo được sinh từ mã thực thi ở `results/reference_run/REPORT.vi.md`; khi thay dữ liệu/cấu hình phải chạy lại và diễn giải lại kết quả, không tái sử dụng kết luận của lần chạy này.
+So cặp dùng cùng các nhóm bootstrap cho mô hình và baseline, với `Δ=metric(model)−metric(baseline)`; giá trị âm ưu tiên mô hình. Khoảng ΔRMSE của PLS hiện chứa 0, nên cải thiện RMSE khoảng 4.47% chưa xác lập ích lợi theo so sánh có điều kiện này. Không suy kiểm định từ việc khoảng RMSE biên riêng lẻ trùm một giá trị baseline. Nhiều phép so sánh và chọn mô hình chưa được bao gồm trong khoảng này.
+
+## 10. Hai phân tích bổ sung
+
+**OLS_temperature** dùng `[a850,a940,a1050,temperature_c]`. SimpleImputer(median), StandardScaler và OLS chỉ học fit; đầu vào quang phải hữu hạn và chỉ nhiệt độ thiếu được điền bằng median fit. Cờ imputation và ô nguồn được giữ trong CSV. Năm hệ số affine float32 cần 20 byte; thêm median cần 4 byte, tổng payload 24 byte. Nhiệt độ là metadata của nguồn, chưa phải TMP117; nguồn không có dữ liệu TSL2591 hoặc LED-off để thêm vào mô hình. [SimpleImputer 1.2.2](https://scikit-learn.org/1.2/modules/generated/sklearn.impute.SimpleImputer.html).
+
+**PLS toàn phổ** dùng 4200 cột 400–2499.5 nm và cùng split, scaler học fit. Grid số thành phần được chọn bằng tune Q, sau đó freeze trước tính test. Đây chỉ là đối chứng thông tin phổ rộng; không tham gia lựa chọn bốn ứng viên ba kênh và không thay linh kiện. Bài báo gốc dùng giảm trọng số các vùng phổ và CV khác, nên phép kiểm hiện tại không phải tái lập nguyên phương pháp hoặc sai số bài báo. Kết quả và giới hạn được lưu trong [full_spectrum/summary.json](../results/run/full_spectrum/summary.json).
+
+Cả hai được yêu cầu sau khi test đã được xem; các khoảng và kết quả là hồi cứu/thăm dò. Sai số còn lớn, dải 70–180 mg/dL chỉ có 3 dòng/1 nhóm, chưa có dữ liệu hiệu chuẩn trên phần cứng. Chưa có bằng chứng đủ rằng ba kênh tạo dự đoán glucose hữu ích; cũng chưa chứng minh các kênh hoàn toàn không có thông tin glucose. Khi dữ liệu hoặc cấu hình thay đổi phải chạy lại và đọc kết luận của chính bộ kết quả mới.

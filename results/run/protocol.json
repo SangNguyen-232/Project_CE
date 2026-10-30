@@ -1,0 +1,308 @@
+{
+  "config": {
+    "schema_version": 1,
+    "seed": 20261030,
+    "algorithm_version": "1.2.0",
+    "features": [
+      "a850",
+      "a940",
+      "a1050"
+    ],
+    "tune_group_fraction": 0.25,
+    "selection": {
+      "score": "(RMSE + MAE + abs(Bias) + percentile90(composition_RMSE)) / 4",
+      "near_best_fraction": 0.05,
+      "tie_break_order": [
+        "payload_float32_bytes",
+        "score_with_numerical_tolerance",
+        "hyperparameter_count",
+        "algorithm_name"
+      ],
+      "freeze_training": "fit_only; no refit on tune or test",
+      "status": "provisional_reference_only",
+      "score_tie_atol_mg_dl": 1e-08,
+      "score_tie_rtol": 1e-10,
+      "amendment_scope": "Post-test review amendment: canonical affine implementation only; original PLS decision preserved; not a preregistered confirmatory change",
+      "hyperparameter_count": {
+        "ols": 0,
+        "ridge": 1,
+        "pls": 1,
+        "svr_rbf": 3
+      }
+    },
+    "grids": {
+      "ols": [
+        {}
+      ],
+      "ridge": [
+        {
+          "alpha": 0.001
+        },
+        {
+          "alpha": 0.01
+        },
+        {
+          "alpha": 0.1
+        },
+        {
+          "alpha": 1.0
+        },
+        {
+          "alpha": 10.0
+        },
+        {
+          "alpha": 100.0
+        },
+        {
+          "alpha": 1000.0
+        }
+      ],
+      "pls": [
+        {
+          "n_components": 1
+        },
+        {
+          "n_components": 2
+        },
+        {
+          "n_components": 3
+        }
+      ],
+      "svr_rbf": {
+        "C": [
+          10.0,
+          100.0,
+          1000.0
+        ],
+        "epsilon": [
+          1.0,
+          10.0
+        ],
+        "gamma": [
+          "scale",
+          0.1,
+          1.0
+        ]
+      }
+    },
+    "uncertainty": {
+      "bootstrap_groups": 1000,
+      "coverage": 0.95
+    },
+    "quantization_scenario": {
+      "adc_fsr_v": 2.048,
+      "signed_bits": 16,
+      "assumed_equal_blank_and_sample_voltages_v": [
+        0.1,
+        0.5,
+        1.0,
+        1.5
+      ],
+      "absorbance_log_base": 10,
+      "log_base_transfer_verified": false
+    },
+    "protocol_version": 3,
+    "full_spectrum": {
+      "components": [
+        1,
+        2,
+        3,
+        5,
+        8,
+        10,
+        15
+      ],
+      "bootstrap_repetitions": 1000,
+      "role": "diagnostic_only_not_selection",
+      "preprocessing": "fit-only StandardScaler + PLS(scale=False), all4200source wavelengths; not paper weighting/CV reproduction"
+    },
+    "study": {
+      "version": "1.2.0",
+      "test_role": "Retrospective source-data evaluation: test was inspected earlier; never used for model selection",
+      "historical_test_already_seen": true,
+      "temperature_role": "Exploratory source-temperature candidate, excluded from four-family selection",
+      "temperature_algorithm": "ols_temperature",
+      "temperature_imputation": "median of fit temperatures only"
+    },
+    "hardware": {
+      "classification": "datasheet constraints, not glucose samples or measured device performance",
+      "sources": [
+        {
+          "component": "TSAL6200",
+          "publisher": "Vishay",
+          "url": "https://www.vishay.com/docs/81010/tsal6200.pdf",
+          "parameters": {
+            "peak_wavelength_nm": 940,
+            "spectral_bandwidth_nm": 30,
+            "half_intensity_angle_deg": 17,
+            "absolute_max_forward_current_mA": 100,
+            "typ_forward_voltage_V_at_100mA_20ms": 1.35,
+            "typ_radiant_power_mW_at_100mA_20ms": 40
+          },
+          "caveat": "Optical typical values are stated at100mA test conditions, not measured values at Proposal50mA."
+        },
+        {
+          "component": "VSLY5850",
+          "publisher": "Vishay",
+          "url": "https://www.vishay.com/docs/83160/vsly5850.pdf",
+          "parameters": {
+            "typ_peak_wavelength_nm": 850,
+            "peak_wavelength_min_max_nm": [
+              840,
+              870
+            ],
+            "spectral_bandwidth_nm": 30,
+            "half_intensity_angle_deg": 3,
+            "absolute_max_forward_current_mA": 100,
+            "typ_forward_voltage_V_at_100mA_20ms": 1.65,
+            "typ_radiant_power_mW_at_100mA_20ms": 55
+          }
+        },
+        {
+          "component": "OPT101",
+          "publisher": "Texas Instruments",
+          "url": "https://www.ti.com/lit/ds/symlink/opt101.pdf",
+          "parameters": {
+            "supply_V": [
+              2.7,
+              36
+            ],
+            "internal_feedback_ohm": 1000000,
+            "typ_bandwidth_Hz": 14000,
+            "typ_current_responsivity_A_W_at_650nm": 0.45,
+            "output_high_min_V": "VS−1.3",
+            "output_high_typ_V": "VS−1.15",
+            "output_offset_mV_min_typ_max": [
+              5,
+              7.5,
+              10
+            ],
+            "typ_quiescent_current_uA_dark": 120
+          },
+          "caveat": "Typical spectral response declines near silicon long-wavelength cutoff. No numerical guaranteed responsivity for1050nm, no glucose calibration. Output-high minimum under table conditions is not a universal exact saturation voltage."
+        },
+        {
+          "component": "ADS1115",
+          "publisher": "Texas Instruments",
+          "url": "https://www.ti.com/lit/ds/symlink/ads1115.pdf",
+          "parameters": {
+            "resolution_bits_signed": 16,
+            "pga_half_range_V": 2.048,
+            "derived_LSB_V": 6.25e-05,
+            "data_rate_SPS": [
+              8,
+              860
+            ],
+            "supply_V": [
+              2,
+              5.5
+            ],
+            "input_operating_V": "GND to VDD",
+            "typ_continuous_current_uA": 150
+          },
+          "caveat": "FSR is ADC scaling, not allowed pin voltage beyond rails; single-ended positive half uses0..32767 codes.16bit nominal is not full-system accuracy."
+        },
+        {
+          "component": "TMP117",
+          "publisher": "Texas Instruments",
+          "url": "https://www.ti.com/lit/ds/symlink/tmp117.pdf",
+          "parameters": {
+            "max_error_degC_in_minus20_to50": 0.1,
+            "resolution_degC": 0.0078125,
+            "typ_current_uA_at_1Hz": 3.5,
+            "typ_shutdown_current_uA": 0.15,
+            "supply_V_minus55_to70": [
+              1.7,
+              5.5
+            ],
+            "supply_V_full_temperature": [
+              1.8,
+              5.5
+            ]
+          },
+          "caveat": "Measures sensor die temperature; cuvette coupling and thermal lag require characterization.3.5uA refers to1Hz cycle, not all modes. Does not specify glucose temperature correction."
+        },
+        {
+          "component": "TSL2591",
+          "publisher": "ams OSRAM",
+          "url": "https://look.ams-osram.com/m/c901de8e97608f8/original/TSL2591-DS000338.pdf",
+          "parameters": {
+            "supply_V": [
+              2.7,
+              3.6
+            ],
+            "typ_active_current_uA_at3V": 275,
+            "max_active_current_uA_at3V": 325,
+            "integration_ms": [
+              100,
+              200,
+              300,
+              400,
+              500,
+              600
+            ],
+            "channels": [
+              "CH0 broadband visible+IR",
+              "CH1 infrared"
+            ]
+          },
+          "caveat": "Lux uses an empirical human-eye approximation. No glucose signal, no calibrated spectral irradiance at three Proposal bands.100ms minimum integration prevents fresh independent860Hz ambient results."
+        },
+        {
+          "component": "ESP32-S3",
+          "publisher": "Espressif",
+          "url": "https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf",
+          "parameters": {
+            "cores": 2,
+            "max_clock_MHz": 240,
+            "internal_SRAM_KB": 512,
+            "FPU": "single precision"
+          },
+          "caveat": "Chip specification does not establish free application heap, board Flash size, inference time or energy."
+        },
+        {
+          "component": "Yolo UNO",
+          "publisher": "OhStem",
+          "url": "https://ohstem.vn/san-pham/yolo-uno/",
+          "parameters": {
+            "SoC": "ESP32-S3",
+            "listed_PSRAM_MB": 8,
+            "listed_Flash_MB_conflict": [
+              16,
+              4
+            ]
+          },
+          "caveat": "Same page states16MB Flash in prose and4MB in specifications. Board revision, actual Flash, GPIO47/48 routing must be verified; no unverified exact pinout claim."
+        },
+        {
+          "component": "approximately1050nm LED",
+          "url": null,
+          "status": "unresolved_part_number",
+          "caveat": "Cannot identify unique official datasheet, spectral bandwidth, forward voltage or radiant output. Do not silently substitute a part."
+        },
+        {
+          "component": "three logic-level N-MOSFET LED drivers",
+          "url": null,
+          "status": "unresolved_part_number",
+          "caveat": "Need RDS(on) at applicable3.3V gate drive, thermal and current ratings. Threshold voltage alone does not establish full enhancement."
+        }
+      ]
+    },
+    "sources": {
+      "dataset": "https://doi.org/10.18710/NSHFAK",
+      "paper": "https://onlinelibrary.wiley.com/doi/full/10.1002/jbio.202000450",
+      "algorithms": "https://scikit-learn.org/1.2/modules/classes.html",
+      "temperature_imputation": "https://scikit-learn.org/1.2/modules/generated/sklearn.impute.SimpleImputer.html"
+    }
+  },
+  "historical_test_already_seen": true,
+  "test_metrics_used_for_model_choice": false,
+  "frozen_models": {
+    "ols": "2f586ce625e636dfb1142a85c849333308bede12eb8a397b848721f7fdb6655c",
+    "ols_temperature": "a98ba12b53c0b64ae139951bcd29eeda05d15d83c90798e7f5bb4420f4f5777b",
+    "pls": "aadd04a9b2c21b1051f15dc89875cbc8aa883ed644c41bf6bb6381e73e2c19d5",
+    "ridge": "3e9a643b07c570a834b7312b5735627d5a3dc7fb4c393fc55780ab3fe2eb9642",
+    "svr_rbf": "b4945778854a172c88a12fc51f4d97ffa7e51645976a8f8a8e304860973c4031"
+  },
+  "scope": "Four candidates chosen by fit/tune only; temperature and full spectrum are exploratory. Historical test inspection prevents confirmatory claims."
+}

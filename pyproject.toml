@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "glucose-ce"
-version = "1.0.0"
+version = "1.2.0"
 description = "Reproducible three-wavelength reference glucose algorithm study"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.12"
 dependencies = ["numpy==1.26.4", "scipy==1.11.4", "scikit-learn==1.2.2", "matplotlib==3.8.0"]
 
 [project.optional-dependencies]

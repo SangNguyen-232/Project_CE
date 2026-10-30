@@ -1,0 +1,38 @@
+{
+  "sample_id": "test-0001",
+  "source_file": "ValidationData.txt",
+  "source_row": "2",
+  "algorithm": "ridge",
+  "features": [
+    "a850",
+    "a940",
+    "a1050"
+  ],
+  "input_values_used": [
+    0.019665002822876,
+    0.0270817577838898,
+    0.0243116617202759
+  ],
+  "original_temperature_c": "36.9000015258789",
+  "formula_output_unit": "mg/dL",
+  "intercept_mg_dl": -972.1484271875729,
+  "formula": "g_hat=intercept+sum_j(weights_j*x_j)",
+  "weights": [
+    -518794.743772762,
+    -700174.1964821438,
+    1259832.3700324693
+  ],
+  "products_mg_dl": [
+    -10202.100100784597,
+    -18961.947995659088,
+    30628.618404482844
+  ],
+  "sum_products_mg_dl": 1464.5703080391577,
+  "estimated_glucose_mg_dl": 492.4218808515848,
+  "reference_mmol_l": 25.0,
+  "reference_mg_dl": 450.39,
+  "signed_error_mg_dl": 42.03188085158479,
+  "absolute_error_mg_dl": 42.03188085158479,
+  "relative_error_percent": 9.332329947730809,
+  "scope": "Retrospective independent-source test reporting; not used to reselect algorithms; not Proposal hardware"
+}

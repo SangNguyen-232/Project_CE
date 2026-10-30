@@ -1,34 +1,28 @@
-# Phạm vi mới và biên bản xây dựng lại
+# Phạm vi và cấu trúc hiện hành
 
-## 1. Quyền ưu tiên tài liệu
+## 1. Tài liệu nền tảng và cấu hình thực thi
 
-Yêu cầu hiện hành là [REQUIREMENTS.vi.md](REQUIREMENTS.vi.md), được sao nguyên từ bản người dùng cung cấp ngày 30/10/2026. [Proposal.md](Proposal.md) giữ nguyên nội dung gốc để xác định đối tượng cuvette, nguyên lý truyền qua và cấu hình linh kiện. SHA256 Proposal: `ba2c538c71d47b677b8e500891654c25f53865d87344fb1641919f3254d4a74b`.
+[Proposal.md](Proposal.md) và [REQUIREMENTS.vi.md](REQUIREMENTS.vi.md) được giữ nguyên nội dung làm tài liệu nền tảng/lịch sử yêu cầu. Các mô tả firmware, lọc tín hiệu và EDA chưa dự đoán trong Proposal không phải các bước đang chạy của bản phần mềm hiện tại. [config/study.json](../config/study.json), mã nguồn và bộ [results/run](../results/run/REPORT.vi.md) xác định phương pháp thực thi hiện hành.
 
-Proposal mô tả Giai đoạn 1 chủ yếu xây phần cứng, firmware, lọc/chuẩn hóa và EDA chưa dự đoán; các mục 1.2–1.3, 4–8 cùng nhiệm vụ T3/T7/T8 phản ánh phạm vi đó. Trong bản triển khai mới, yêu cầu của người dùng thay thế các sản phẩm này bằng nghiên cứu, so sánh và ứng dụng mô hình ước lượng. Các đoạn lịch sử trong Proposal không phải yêu cầu phải tiếp tục triển khai firmware hoặc bộ lọc. Không sửa âm thầm tài liệu gốc để che khác biệt; tài liệu hiện hành đều theo phạm vi ở đây.
+Đối tượng vẫn là dung dịch in-vitro trong cuvette, nguyên lý truyền qua và ba kênh gần 850/940/1050 nm. BOM dự kiến gồm TSAL6200, VSLY5850, LED≈1050 nm chưa chốt mã, OPT101, ADS1115, ESP32-S3/Yolo UNO, TMP117, TSL2591 và ba MOSFET chưa chốt mã. Phần thông số/nguồn đã chuyển vào cấu hình; sai khác với Proposal được giải thích ở [HARDWARE.md](HARDWARE.md).
 
-Đối tượng nghiên cứu vẫn là dung dịch in-vitro, không chuyển thành đo người. TMP117/TSL2591, ba kênh LED, OPT101, ADS1115 và MCU vẫn được phân tích. Chưa chốt LED≈1050 nm/MOSFET trong Proposal được giữ là vấn đề mở. Hiệu chỉnh thông số datasheet được giải thích tại HARDWARE.md, không thay mã linh kiện.
+## 2. Công việc được thực hiện
 
-## 2. Hạng mục thực hiện
+1. Dùng dữ liệu đo bên ngoài có provenance/checksum; giữ toàn bộ 393 dòng và phân biệt thông số hãng với mẫu glucose.
+2. So sánh 29 cấu hình của OLS/Ridge/PLS1/RBF-SVR trên cùng fit/tune; scaler chỉ học fit và các phép lặp cùng thành phần giữ chung nhóm.
+3. Chọn cách triển khai đại diện trên tune, dùng dung sai hòa và payload; hiện là OLS của họ affine, gần tương đương PLS3. Đây là đề xuất kỹ thuật, chưa xác nhận khả năng đo glucose hữu ích.
+4. Đóng băng và xuất 120 ước lượng test, sai số, bootstrap nhóm, so cặp baseline và worked example cho từng phương pháp.
+5. Thử thêm OLS có nhiệt độ nguồn với median fit-only và đối chứng PLS toàn phổ. Chúng là thăm dò, không được đưa vào lựa chọn bốn họ ba kênh.
+6. Chạy nghiên cứu một lượt và pytest một lượt bằng [run_once.py](../scripts/run_once.py); giữ một bộ kết quả, test XML và receipt kiểm chứng trong `results/run/`.
 
-1. Xác minh nguồn datasheet và dữ liệu thực nghiệm tham chiếu.
-2. Triển khai OLS, Ridge, PLS1 và RBF-SVR như bốn mô hình trực tiếp ước lượng glucose.
-3. Dùng cùng ba đặc trưng và cùng split cho mọi mô hình. Fit/tune tách nhóm thành phần; test nguồn dành riêng sau khi đóng băng quyết định.
-4. Chọn bằng sai số tổng, sai lệch, ổn định theo nhóm và payload; ghi rõ đây là quy ước kỹ thuật, không phải chuẩn xác nhận lâm sàng.
-5. Dùng nguyên mô hình được chọn xuất mg/dL, tham số, nguồn, sai số, trạng thái, biểu đồ và ví dụ tính từng bước.
-6. Kiểm chứng nguồn, công thức, mô hình xuất, sự độc lập test và khả năng chạy lại.
+## 3. Phần không thuộc triển khai
 
-## 3. Hạng mục đã loại khỏi dự án mới
+Không có firmware, serial acquisition, pipeline mô phỏng thu nhận, bộ lọc nhiễu hoặc quy tắc loại mẫu quang học. StandardScaler và median nhiệt độ là các bước trong hiệu chuẩn thống kê; kiểm tra cấu trúc/hữu hạn làm dừng phép tính sai, không âm thầm loại dòng để giảm sai số. Phân tích datasheet/độ lượng tử hóa là giải tích có điều kiện, không phải dữ liệu phần cứng giả.
 
-Không triển khai mô phỏng quá trình thu nhận từ firmware, xử lý tín hiệu sau firmware, bộ lọc nhiễu hoặc các ngưỡng/quy tắc loại mẫu. Không có mô-đun acquisition/filter/QC, cổng serial, firmware hoặc dữ liệu tín hiệu giả. Chuẩn hóa số học `StandardScaler` nằm trong mô hình hiệu chuẩn; kiểm tra CSV hữu hạn/ngăn chia tập sai là kiểm tra tính hợp lệ của phép tính, không phải cơ chế lọc chất lượng mẫu đo. Nhãn trạng thái đầu ra chỉ diễn giải kết quả; không dùng để loại dòng hoặc làm đẹp sai số.
+Nhiệt độ metadata nguồn không phải số đọc TMP117. Dataset không chứa TSL2591, lux hay điện áp LED-off; không tự tạo các đại lượng này. Đối chứng 4200 bước sóng chỉ khảo sát thông tin trong dữ liệu nguồn, không thay BOM hoặc tái triển khai weighting/CV của bài báo.
 
-Phân tích ADS1115 lượng tử hóa là phép tính giải tích có điều kiện, không phải pipeline giả lập điện áp/ADC. Chỉ số bootstrap mô tả bất định tập dữ liệu, không tạo tín hiệu hoặc nhãn glucose mới.
+## 4. Trạng thái kết luận
 
-## 4. Biên bản xóa và tạo lại
+Bản hiện hành không phụ thuộc receipt, mã hoặc kết quả lịch sử để thực thi; tất cả mô hình được học từ dữ liệu đầu vào trong lần chạy hiện tại. Giữ một bộ kết quả không làm mất thực tế rằng test này đã được xem trước khi thiết kế các bổ sung: kết luận nhiệt độ/toàn phổ là hồi cứu và thăm dò.
 
-Theo yêu cầu trực tiếp của người dùng, toàn bộ nội dung mã nguồn, tài liệu nghiên cứu cũ, dữ liệu, kết quả, kiểm thử, workflow và môi trường ảo trong thư mục dự án đã được xóa trước khi tạo cấu trúc mới. Danh sách mục đầu thư mục đã xóa nằm trong [cleanup.json](../data/provenance/cleanup.json). Không tái sử dụng mô hình hoặc kết quả tính cũ.
-
-Các thư mục `.git`, `.agents`, `.codex`, `.aws` là metadata được hệ thống bảo vệ chỉ đọc nên không bị xóa. Proposal được tạm giữ bên ngoài rồi đưa lại nguyên byte; bản yêu cầu mới cũng được đưa vào làm cơ sở kiểm chứng. Dataset mới được tải lại từ kho chính thức và kiểm checksum, không sao từ CSV cũ. Các kết quả hiện hành sinh từ mã nguồn mới trong `src/glucose_ce/`.
-
-## 5. Mức hoàn thành khoa học
-
-Đã thực thi được chuỗi nghiên cứu → so sánh → chọn → ước lượng → kiểm chứng. Thuật toán được đề xuất tạm thời vì độ chính xác tham chiếu còn hạn chế và không có dữ liệu hiệu chuẩn trên thiết bị dự kiến. Việc hoàn thành phần mềm không đồng nghĩa hoàn thành xác nhận thiết bị. Những công việc cần đo thật nằm trong HARDWARE_READINESS.md, không được báo là đã thực hiện.
+Chưa có số đo từ board hoặc kiểm chứng năng lượng. PBS+các chất gây nhiễu, cuvette 1 mm và máy quang phổ nguồn khác nước cất/chiều dài chưa chốt của Proposal và tích phân phổ ba LED. Những việc cần làm trên thiết bị thật nằm ở [HARDWARE_READINESS.md](HARDWARE_READINESS.md). Không xem việc mã chạy đúng là bằng chứng độ chính xác thiết bị hoặc đo người.

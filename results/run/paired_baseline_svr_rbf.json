@@ -1,0 +1,56 @@
+{
+  "method": "paired percentile composition-cluster bootstrap",
+  "difference_definition": "model error minus fixed baseline error; negative values favor the model",
+  "observed_difference": {
+    "mae_mg_dl": -1.281814983924761,
+    "rmse_mg_dl": 2.9304843692497684
+  },
+  "model_metrics": {
+    "n": 120,
+    "mae_mg_dl": 231.32290370803193,
+    "rmse_mg_dl": 291.31704621902156,
+    "bias_mg_dl": 77.43461520358923,
+    "mard_percent": 44.36792681566482,
+    "mard_n": 87,
+    "mard_excluded_zero_reference_n": 33,
+    "negative_prediction_n": 0
+  },
+  "baseline_metrics": {
+    "n": 120,
+    "mae_mg_dl": 232.6047186919567,
+    "rmse_mg_dl": 288.3865618497718,
+    "bias_mg_dl": 63.4339299563762,
+    "mard_percent": 44.77749877106334,
+    "mard_n": 87,
+    "mard_excluded_zero_reference_n": 33,
+    "negative_prediction_n": 0
+  },
+  "intervals": {
+    "mae_mg_dl": {
+      "low": -6.454362565327012,
+      "high": 4.214195801146659,
+      "contains_zero": true,
+      "fraction_delta_below_zero": 0.691,
+      "fraction_delta_equal_zero": 0.0,
+      "valid_draws": 1000,
+      "interpretation": "Interval includes zero: this conditional comparison does not establish an error reduction"
+    },
+    "rmse_mg_dl": {
+      "low": -1.26147065834616,
+      "high": 7.223768491775193,
+      "contains_zero": true,
+      "fraction_delta_below_zero": 0.083,
+      "fraction_delta_equal_zero": 0.0,
+      "valid_draws": 1000,
+      "interpretation": "Interval includes zero: this conditional comparison does not establish an error reduction"
+    }
+  },
+  "n_rows": 120,
+  "n_groups": 35,
+  "seed": 20261030,
+  "repetitions": 1000,
+  "coverage": 0.95,
+  "sampling_unit": "Whole composition groups with replacement; retain every row and duplicate selected groups",
+  "sign_frequency_note": "Bootstrap sign frequencies are descriptive, not p-values or posterior probabilities",
+  "scope": "Conditional on frozen model and baseline, observed composition distribution and observed test acquisition day(s); excludes calibration, model-selection and hardware-transfer uncertainty"
+}

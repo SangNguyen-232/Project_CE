@@ -1,6 +1,6 @@
 # Phần cứng, datasheet và giới hạn chuyển giao
 
-Ngày kiểm tra nguồn: **30/10/2026**. Danh mục có kiểu dữ liệu, phiên bản tài liệu và vị trí kiểm tra nằm tại `data/provenance/hardware_sources.json`. Đây là nghiên cứu tính khả thi trên cấu hình trong Proposal, chưa phải kết quả thử nghiệm thiết bị. Các công thức phân tích bên dưới không tạo tín hiệu thu nhận, bộ lọc hoặc quy tắc loại mẫu.
+Ngày kiểm tra nguồn: **30/10/2026**. Các URL, thông số và caveat dùng bởi chương trình nằm tại `config/study.json` (mục `hardware`); tài liệu dưới đây bổ sung giải thích và vị trí nguồn. Đây là nghiên cứu tính khả thi trên cấu hình trong Proposal, chưa phải kết quả thử nghiệm thiết bị. Các công thức phân tích bên dưới không tạo tín hiệu thu nhận, bộ lọc hoặc quy tắc loại mẫu.
 
 ## Cấu hình nền tảng
 
@@ -52,7 +52,7 @@ Kết quả này chỉ là đóng góp lượng tử hóa theo giả định. N�
 
 Hồi quy tuyến tính nhiều biến, Ridge và PLS sau khi gộp hệ số đều có thể suy luận y=b+βᵀx với ba đầu vào: 3 phép nhân, 3 phép cộng; bốn hệ sốfloat32 chiếm16 byte, chưa tính mã chương trình, runtime, đầu vào và metadata. Có thể giữ thêm tham số chuẩn hóa nếu không gộp chúng; phải thống nhất export với thực thi. Huấn luyện thực hiện trên máy tính; không cần nhúng thư viện Python vào MCU.
 
-SVR RBF cần tính khoảng cách và hàm mũ cho từng support vector; với m vector và p=3, phần số thực cơ bản của support vectors+dual coefficients+intercept là 4[m(p+1)+1]byte, chưa tính cấu trúc/allocator. Điều này có thể phù hợp512 KB SRAM tùy m và runtime, nhưng đắt hơn một tích vô hướng. Độ chính xác trên dữ liệu tham chiếu vẫn là điều kiện phải xét trước khi chọn thuật toán.
+SVR RBF cần tính khoảng cách và hàm mũ cho từng support vector; với m vector và p=3, payload số thực đầy đủ của support vectors, dual coefficients, scaler mean/scale, gamma và intercept là `4[m(p+1)+2p+2] byte`, chưa tính cấu trúc/allocator. Với p=3 và m=193 hiện tại, tổng là 3120 byte, gấp 195 lần 16 byte của affine ba kênh. Khả năng nằm trong SRAM phải đo trên runtime thực; lượng phép tính lớn hơn một tích vô hướng và chưa phải bằng chứng năng lượng. Độ chính xác trên dữ liệu tham chiếu vẫn là điều kiện phải xét trước khi chọn thuật toán.
 
 Không có phép đo thời gian suy luận hoặc năng lượng trên ESP32-S3 trong dự án này. Timing Python trên máy chủ không thay thế benchmark MCU. Năng lượng phải tính từ E=∫V(t)I(t)dt trong cùng điều kiện đo; chưa biết duty cycle, dòng board và thời gian thực thi thì không công bốµJ/mẫu. Mô hình ít phép tính tạo cơ hội ngủ giữa các lần suy luận; nguồn sáng, cảm biến và kết nối vô tuyến cũng phải được đo khi đánh giá tổng năng lượng.
 
@@ -68,3 +68,7 @@ Không có phép đo thời gian suy luận hoặc năng lượng trên ESP32-S3
 8. Benchmarkfloat32, RAM/Flash, thời gian và năng lượng trên MCU. Chỉ kết luận sẵn sàng phần cứng sau các kiểm chứng này.
 
 Các mục trên là câu hỏi nghiên cứu tương lai; dự án hiện tại không tái triển khai firmware, lọc nhiễu hay hệ thống ngưỡng loại mẫu.
+
+## Ứng viên nhiệt độ và đầu ra đang dùng
+
+Cấu hình hiện hành chọn OLS làm đại diện affine với dung sai hòa; PLS3 gần tương đương. Bốn họ đều có kết quả test riêng trong [báo cáo cùng lần chạy](../results/run/REPORT.vi.md). Ứng viên OLS có nhiệt độ nguồn thêm một hệ số và median fit: payload float32 24 byte. Đây là hiệu chuẩn thống kê với metadata nhiệt của nguồn, chưa phải bù nhiệt đã xác nhận bằng TMP117. Không có TSL2591 hoặc LED-off trong dataset để tự tạo phép đo thêm.

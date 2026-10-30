@@ -1,0 +1,36 @@
+{
+  "algorithm": "ols_temperature",
+  "features": [
+    "a850",
+    "a940",
+    "a1050",
+    "temperature_c"
+  ],
+  "imputation": {
+    "strategy": "fit_median",
+    "median_c": 37.7000007629395,
+    "fit_observed_n": 179,
+    "fit_missing_n": 18,
+    "source": "External dataset temperature metadata; not a TMP117 reading",
+    "payload_float32_bytes": 4
+  },
+  "missing_rows_by_split": {
+    "fit": 18,
+    "tune": 3,
+    "test": 6
+  },
+  "tuning_metrics": {
+    "n": 76,
+    "mae_mg_dl": 283.2685972277979,
+    "rmse_mg_dl": 312.0248885237088,
+    "bias_mg_dl": 35.76439787494911,
+    "mard_percent": 330.9273760051395,
+    "mard_n": 70,
+    "mard_excluded_zero_reference_n": 6,
+    "negative_prediction_n": 0,
+    "group_rmse_p90_mg_dl": 436.1444398197226,
+    "score_mg_dl": 266.80058086154463
+  },
+  "role": "Exploratory source-temperature candidate, excluded from four-family selection",
+  "sensor_provenance": "Source instrument metadata, not measured by TMP117; no TSL2591 data available"
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "classification": "externally_measured_full_spectrum_diagnostic_input",
+  "dataset_doi": "10.18710/NSHFAK",
+  "dataset_version": "2.1",
+  "license": "CC0-1.0",
+  "archive_sha256": "246f9465e52208c07a21d63a858359cece6be76c0ba45253e0e929245c8d7b07",
+  "compact_samples_sha256": "a372411aff6fc88d7f43c1a4f31ed7095ae2ebb41083550e074d78285e74d579",
+  "rows": 393,
+  "channels": 4200,
+  "shape": [
+    393,
+    4200
+  ],
+  "numeric_dtype": "float64",
+  "wavelength_nm": {
+    "start": 400.0,
+    "stop": 2499.5,
+    "step": 0.5
+  },
+  "input_unit": "source instrument absorbance AU; logarithm base unspecified",
+  "spectra_array_sha256": "3cf0e99c4dea5a299076ff3e8e1728ce39f5f2d3d9e5374733507a172887fe50",
+  "reference_array_sha256": "a308f591569111f3c5516fe48b8b81379ee9d3de4a9f0b90f25b478a76278014",
+  "source_files": [
+    {
+      "filename": "CalibrationData.txt",
+      "id": 86652,
+      "bytes": 48515400,
+      "md5": "179a38b8ba0a6183d3208513fd818ab0",
+      "sha256": "d1b8b01b215d8b20bd67c1a4254c05f04542ba14645443efb5d586371c250269",
+      "partition": "calibration",
+      "rows": 273
+    },
+    {
+      "filename": "ValidationData.txt",
+      "id": 86651,
+      "bytes": 18377328,
+      "md5": "d5999afb2f73567da4190b7b7ffea29f",
+      "sha256": "e7c8d5777febb88f38a40241ed5af98d1611b7cab72139287b194391c2cf95c4",
+      "partition": "test",
+      "rows": 120
+    }
+  ],
+  "extraction": "All4200 optical cells from every pinned source row; exact float64 parsing; no filter, derivative, downweighting or row removal",
+  "paper": {
+    "url": "https://onlinelibrary.wiley.com/doi/full/10.1002/jbio.202000450",
+    "verified_section": "2.3 Chemometric analysis",
+    "original_method": "Downweights water/detector regions, leaving2956 unweighted channels; Matlab PLS and grouped leave10out CV",
+    "replication": false,
+    "difference": "This diagnostic uses all4200 channels equally after fit-only standardization and the project's fixed fit/tune/test split"
+  },
+  "purpose": "Post-freeze diagnostic of spectral information; excluded from three-channel hardware algorithm selection",
+  "limits": [
+    "No Proposal hardware measurements",
+    "Broader wavelength availability and different detectors than Proposal",
+    "Good prediction would not identify a unique glucose absorption mechanism or validate clinical accuracy"
+  ]
+}

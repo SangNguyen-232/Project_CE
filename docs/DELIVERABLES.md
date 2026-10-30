@@ -1,18 +1,20 @@
-# Đối chiếu sản phẩm bắt buộc
+# Đối chiếu sản phẩm hiện hành
 
-| Sản phẩm yêu cầu | Bằng chứng trong bản triển khai |
+Mọi kết quả thực thi được dẫn dưới đây thuộc duy nhất thư mục `results/run/`; đọc [báo cáo tổng hợp](../results/run/REPORT.vi.md) trước khi diễn giải số liệu.
+
+| Sản phẩm | Bằng chứng hiện có |
 | --- | --- |
-| 1. Phạm vi mới và thay đổi | `SCOPE.md`, `REQUIREMENTS.vi.md`, `data/provenance/cleanup.json` |
-| 2. Datasheet/tài liệu khoa học có nguồn | `HARDWARE.md`, `SOURCES.md`, ba registry `data/provenance/*_sources.json` |
-| 3. Dataset tham chiếu có căn cứ | `data/reference/samples.csv`, `metadata.json`, `repository_metadata.json`, `source_readme.txt`, `DATASET.md` |
-| 4. Phân tích 3–4 ứng viên | `ALGORITHMS.md`: OLS, Ridge, PLS1, RBF-SVR |
-| 5. Mã và kết quả kiểm chứng | `src/glucose_ce/models.py`, `metrics.py`, `study.py`, `tests/`, `results/pytest.xml` |
-| 6. So sánh và lựa chọn | `results/reference_run/algorithm_comparison.csv`, `all_tuning_candidates.csv`, `decision.json`, `comparison.png` |
-| 7. Áp dụng đúng thuật toán đã chọn | `models.predict_export`, `study.py`, `selected_model.json`, CLI `predict` |
-| 8. Nồng độ glucose đầu ra | `glucose_estimates.csv/.json`: 120 dòng test, đơn vị mg/dL, nguồn/đầu vào/hệ số qua model hash |
-| 9. Biểu đồ và phân tích | `REPORT.vi.md`, `glucose_test.png`, `test_condition_metrics.csv`, `uncertainty.json` |
-| 10. Kiểm thử và tái lập | `tests/`, `verify_results.py`, `check_reproducibility.py`, `results/verification.json`, `results/reproducibility.json`, `results/source_extraction.json` |
-| 11. Kết luận và giới hạn | `results/reference_run/REPORT.vi.md`, kết luận PLS3≈OLS và độ chính xác còn hạn chế |
-| 12. Vấn đề cần xác minh phần cứng | `HARDWARE_READINESS.md`, phần giới hạn trong `HARDWARE.md` |
+| 1. Phạm vi nghiên cứu | [SCOPE.md](SCOPE.md), [yêu cầu gốc](REQUIREMENTS.vi.md), [cấu hình](../config/study.json) |
+| 2. Datasheet và nguồn khoa học | [SOURCES.md](SOURCES.md), [HARDWARE.md](HARDWARE.md), mục `hardware`/`sources` trong cấu hình |
+| 3. Dataset và provenance | [DATASET.md](DATASET.md), [metadata](../data/reference/metadata.json), [metadata toàn phổ](../data/reference/full_spectra_metadata.json), CSV/NPZ nguồn |
+| 4. Phân tích bốn ứng viên | [ALGORITHMS.md](ALGORITHMS.md), [kiến thức](KNOWLEDGE_GUIDE.vi.md) |
+| 5. Mã và kiểm thử | `src/glucose_ce/`, `tests/`, [pytest.xml](../results/run/pytest.xml) |
+| 6. So sánh và lựa chọn | [all_tuning_candidates.csv](../results/run/all_tuning_candidates.csv), [algorithm_comparison.csv](../results/run/algorithm_comparison.csv), [decision.json](../results/run/decision.json) |
+| 7. Áp dụng mô hình đã đóng băng | `models.predict_export`, `study.py`, `models/<algo>.json`, [protocol.json](../results/run/protocol.json) |
+| 8. Nồng độ glucose đầu ra | `glucose_estimates_<algo>.csv`: 120 dòng mỗi mô hình, đơn vị mg/dL, nguồn/đầu vào/model hash/sai số/trạng thái |
+| 9. Biểu đồ và phân tích | [REPORT.vi.md](../results/run/REPORT.vi.md), [dự đoán test](../results/run/all_test_predictions.png), [so cặp](../results/run/paired_baseline.png) |
+| 10. Kiểm chứng nguồn và tính toán | [verify_results.py](../scripts/verify_results.py), [manifest.json](../results/run/manifest.json), [verification.json](../results/run/verification.json), pytest XML |
+| 11. Kết luận và giới hạn | Báo cáo cùng lần chạy: affine OLS≈PLS3, sai số còn lớn và chưa xác nhận ích lợi ba kênh |
+| 12. Điều kiện khi có phần cứng | [HARDWARE_READINESS.md](HARDWARE_READINESS.md), phần giới hạn trong báo cáo |
 
-Các đường dẫn kết quả trong bảng mặc định thuộc `results/reference_run/`. Báo cáo được tạo từ kết quả chạy thật; dataset đo ngoài và tính toán giả định được phân loại riêng. Không còn sản phẩm mô phỏng acquisition, bộ lọc hoặc quy tắc loại mẫu. Các yêu cầu cần thiết bị thật được nêu là điều kiện còn thiếu, không đánh dấu đã đo hay đạt.
+Ứng viên nhiệt độ và đối chứng toàn phổ có đầu ra riêng trong cùng bộ kết quả. Chúng không được gọi là xác nhận đăng ký trước hoặc phép đo TMP117/phần cứng. Không còn yêu cầu chạy một script lịch sử hoặc giữ nhiều bộ kết quả để thực hiện nghiên cứu hiện hành.

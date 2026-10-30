@@ -16,7 +16,7 @@ Do đó không có phép tính hợp lệ “đưa datasheet vào PLS rồi thu 
 
 Bốn họ ứng viên là OLS, Ridge, PLS1 và RBF-SVR. Quy tắc đa tiêu chí đã chọn **PLS1 với ba thành phần**. PLS1 nghĩa là chỉ một biến đích glucose; ba là số thành phần, không phải ba biến đích. Đầu vào có ba đặc trưng và hạng 3, nên PLS đủ hạng gần như OLS. Chênh Q khoảng 6×10⁻¹⁴ mg/dL không chứng minh ưu thế PLS. Lựa chọn vẫn là tạm thời; không đổi mô hình sau khi xem test.
 
-Mô hình đã đóng băng: [selected_model.json](../results/reference_run/selected_model.json), SHA256 `5c6eaf875665abaa4d014ccea35422bf24d1878b1c212678a7f7ddae1841ea39`. Hệ số này vẫn được giữ nguyên trong toàn bộ ví dụ.
+Mô hình đã đóng băng: [selected_model.json](../results/run/models/pls.json), SHA256 `5c6eaf875665abaa4d014ccea35422bf24d1878b1c212678a7f7ddae1841ea39`. Hệ số này vẫn được giữ nguyên trong toàn bộ ví dụ.
 
 ## 3. Mẫu thực nghiệm được minh họa
 
@@ -93,7 +93,7 @@ Cho k = 1,2,3:
 
 `normalize(v)=v/||v||₂`; dấu của hướng có thể được quy ước lại mà không đổi dự đoán. `wk` là hướng trọng số, `tk` là điểm thành phần trên các mẫu fit, `pk` là loading của X và `qk` là loading của glucose. Bước trừ phần đã biểu diễn gọi là deflation; thành phần sau học quan hệ còn lại. Nguồn phương pháp: [scikit-learn cross decomposition 1.2.2](https://scikit-learn.org/1.2/modules/cross_decomposition.html). Công thức này giải thích nguồn gốc các hệ số; không thực hiện các phép fit lại trên mẫu test.
 
-Ghép W/P và dùng `R=W(PᵀW)⁺` để chiếu mẫu mới từ tọa độ Z ban đầu. Các ma trận W/P/R và q được xuất đầy đủ trong [worked_pls_trace.json](../results/explanation/worked_pls_trace.json). Với cấu hình này, ma trận R (in tròn) là:
+Ghép W/P và dùng `R=W(PᵀW)⁺` để chiếu mẫu mới từ tọa độ Z ban đầu. Các ma trận W/P/R và q được xuất đầy đủ trong [worked_pls_trace.json](../results/run/worked_example_pls.json). Với cấu hình này, ma trận R (in tròn) là:
 
 ```text
 R = [[ 0.622810836517082, -0.375666334440043,  0.717125801228679],
@@ -190,7 +190,7 @@ Sai số tương đối = 100×42.160840225668/450.39 = 9.3609627713%
 
 Mẫu này có sai số tương đối khoảng 9.36%, nhưng không đại diện cho toàn bộ test. Trên 120 dòng, MAE=227.365972 mg/dL, RMSE=275.488551 mg/dL, Bias=+90.208310 mg/dL. MARD=48.892311% trên 87 tham chiếu dương; 33 tham chiếu bằng 0 vẫn tính MAE/RMSE/Bias nhưng không có sai số tương đối.
 
-Baseline luôn dự đoán mean(fit) có RMSE=288.386562 mg/dL, Bias=+63.433930 mg/dL, MARD=44.777499%. Mô hình chỉ giảm RMSE khoảng 4.47%, trong khi Bias/MARD xấu hơn baseline. Tạo được số ước lượng không có nghĩa đạt độ chính xác hữu ích. Báo cáo/biểu đồ toàn tập nằm ở [REPORT.vi.md](../results/reference_run/REPORT.vi.md); bootstrap theo nhóm chưa tính bất định phần cứng hoặc độ bất định riêng từng mẫu.
+Baseline luôn dự đoán mean(fit) có RMSE=288.386562 mg/dL, Bias=+63.433930 mg/dL, MARD=44.777499%. Mô hình chỉ giảm RMSE khoảng 4.47%, trong khi Bias/MARD xấu hơn baseline. Tạo được số ước lượng không có nghĩa đạt độ chính xác hữu ích. Báo cáo/biểu đồ toàn tập nằm ở [REPORT.vi.md](../results/run/REPORT.vi.md); bootstrap theo nhóm chưa tính bất định phần cứng hoặc độ bất định riêng từng mẫu.
 
 ## 13. Datasheet tham gia ví dụ ở đâu?
 
@@ -210,7 +210,7 @@ Tại thư mục dự án với thư viện đã cài:
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/explain_selected.py
 ```
 
-Lệnh chỉ dùng các ID fit đã ghi, tái dựng đúng mô hình PLS đã chọn rồi kiểm tra dự đoán theo ba cách: thư viện, tọa độ thành phần và hệ số affine đã đóng băng. Xuất [worked_pls_trace.json](../results/explanation/worked_pls_trace.json) với mọi trung gian μ/s/W/P/R/q/z/t, đầu vào, tham chiếu và sai số. Không chọn lại mô hình hoặc fit trên test. Muốn chỉ định mẫu test khác dùng `--sample test-0002 --out /tmp/example-test-0002.json`.
+Lệnh chỉ dùng các ID fit đã ghi, tái dựng đúng mô hình PLS đã chọn rồi kiểm tra dự đoán theo ba cách: thư viện, tọa độ thành phần và hệ số affine đã đóng băng. Xuất [worked_pls_trace.json](../results/run/worked_example_pls.json) với mọi trung gian μ/s/W/P/R/q/z/t, đầu vào, tham chiếu và sai số. Không chọn lại mô hình hoặc fit trên test. Muốn chỉ định mẫu test khác dùng `--sample test-0002 --out /tmp/example-test-0002.json`.
 
 Có thể kiểm riêng công thức đã gộp mà không cần fit lại:
 

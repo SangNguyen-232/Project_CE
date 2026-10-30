@@ -1,0 +1,30 @@
+{
+  "method": "percentile composition-cluster bootstrap",
+  "seed": 20261030,
+  "repetitions": 1000,
+  "groups": 35,
+  "coverage": 0.95,
+  "scope": "Conditional on fixed model, observed composition mix and single test day; not hardware or clinical uncertainty",
+  "intervals": {
+    "mae_mg_dl": {
+      "low": 30.050802323835928,
+      "high": 91.46453060742941,
+      "valid_draws": 1000
+    },
+    "rmse_mg_dl": {
+      "low": 36.695511484667314,
+      "high": 178.72474156235765,
+      "valid_draws": 1000
+    },
+    "bias_mg_dl": {
+      "low": -61.75535027378579,
+      "high": 5.549493671790524,
+      "valid_draws": 1000
+    },
+    "mard_percent": {
+      "low": 7.693977793883028,
+      "high": 16.982410094981024,
+      "valid_draws": 1000
+    }
+  }
+}

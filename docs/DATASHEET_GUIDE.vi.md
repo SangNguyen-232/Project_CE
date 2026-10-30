@@ -8,7 +8,7 @@ Tài liệu này giải thích nguồn datasheet, cách đọc các thông số 
 
 **Dataset tham chiếu** là tập các mẫu có đại lượng đo và nồng độ glucose đã biết để nghiên cứu. Dự án dùng dữ liệu [Fuglerud, DataverseNO V2.1, DOI 10.18710/NSHFAK](https://doi.org/10.18710/NSHFAK): các phổ đo bằng máy quang phổ bên ngoài, kèm nồng độ các dung dịch chuẩn. Ba cột 850/940/1050 nm được trích làm đầu vào. Xem [DATASET.md](DATASET.md).
 
-**Hệ số hiệu chuẩn của mô hình** là các con số được thuật toán học từ những cặp đầu vào quang học–glucose trong tập fit. Chẳng hạn, mô hình PLS cuối cùng có ba trọng số và một intercept để tính mg/dL. Những hệ số này nằm trong [selected_model.json](../results/reference_run/selected_model.json); chúng không có sẵn trong datasheet OPT101 hoặc ADS1115.
+**Hệ số hiệu chuẩn của mô hình** là các con số được thuật toán học từ những cặp đầu vào quang học–glucose trong tập fit. Chẳng hạn, mô hình PLS cuối cùng có ba trọng số và một intercept để tính mg/dL. Những hệ số này nằm trong [selected_model.json](../results/run/models/pls.json); chúng không có sẵn trong datasheet OPT101 hoặc ADS1115.
 
 Ba loại thông tin có vai trò khác nhau trong nghiên cứu:
 
@@ -22,7 +22,7 @@ Vì vậy, cách mô tả chính xác lần thử nghiệm hiện tại là **á
 
 Danh mục gồm **bảy datasheet linh kiện/chip chính thức và một trang sản phẩm board chính thức**. Hai hạng mục khác trong Proposal chưa có mã linh kiện cụ thể. Dự án hiện lưu URL, revision, thông số được trích, phần tài liệu đã kiểm tra và giới hạn sử dụng tại:
 
-- [hardware_sources.json](../data/provenance/hardware_sources.json): registry có cấu trúc để đọc bằng chương trình.
+- [hardware_sources.json](../config/study.json): registry có cấu trúc để đọc bằng chương trình.
 - [HARDWARE.md](HARDWARE.md): phân tích phần cứng và phép tính có điều kiện.
 - [SOURCES.md](SOURCES.md): danh mục nguồn toàn dự án.
 
@@ -220,7 +220,7 @@ V=Nq=16000\times0.0000625=1.000\ \mathrm{V}.
 
 **Bước 5 — Chỉ tính glucose sau khi có mô hình hợp lệ.** Khi đã học được mô hình từ các mẫu chuẩn của chính hệ đo và kiểm chứng đầu vào tương thích, mới có thể tính `g_hat=f(x)` bằng hệ số đã cố định. Bộ hệ số phổ kế trong nghiên cứu hiện tại chưa đáp ứng điều kiện chuyển thiết bị này.
 
-Ví dụ trên không được gán cho mẫu `test-0001`: mẫu đó có ba AU đo bằng thiết bị của tác giả dataset, không có ba mã ADS1115 hoặc điện áp OPT101 được công bố kèm. Ví dụ glucose đã thực thi của mẫu này được lưu đầy đủ trong [worked_example.json](../results/reference_run/worked_example.json) và [báo cáo thực thi](../results/reference_run/REPORT.vi.md).
+Ví dụ trên không được gán cho mẫu `test-0001`: mẫu đó có ba AU đo bằng thiết bị của tác giả dataset, không có ba mã ADS1115 hoặc điện áp OPT101 được công bố kèm. Ví dụ glucose đã thực thi của mẫu này được lưu đầy đủ trong [worked_example.json](../results/run/worked_example_pls.json) và [báo cáo thực thi](../results/run/REPORT.vi.md).
 
 ## 6. Những thông tin còn thiếu để dự đoán glucose bằng hệ đo thực tế
 

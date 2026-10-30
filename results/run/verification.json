@@ -1,0 +1,31 @@
+{
+  "passed": true,
+  "protocol": "single_run_study",
+  "test_rows_per_model": 120,
+  "models": [
+    "ols",
+    "ridge",
+    "pls",
+    "svr_rbf",
+    "ols_temperature",
+    "pls_full_spectrum_diagnostic"
+  ],
+  "canonical_implementation": "ols",
+  "model_sha256": "2f586ce625e636dfb1142a85c849333308bede12eb8a397b848721f7fdb6655c",
+  "checks": [
+    "current source and input hashes",
+    "one generated artifact set",
+    "complete fit/tune grid and tolerance-based selection",
+    "fit provenance and fit-only temperature median",
+    "all prediction CSVs and metrics",
+    "group bootstrap and paired baseline intervals",
+    "complete SVR kernel example",
+    "full-spectrum diagnostic model and estimates"
+  ],
+  "pytest": {
+    "tests": 135,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 2
+  }
+}

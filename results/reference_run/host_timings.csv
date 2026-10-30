@@ -1,5 +1,0 @@
-algorithm,batch_samples,host_batch_median_us,host_amortized_median_us_per_sample,interpretation
-ols,76,59.6445,0.7847960526315789,Python sklearn batched host timing; not MCU single-sample latency; excludes training and I/O
-ridge,76,59.21,0.7790789473684211,Python sklearn batched host timing; not MCU single-sample latency; excludes training and I/O
-pls,76,64.929,0.8543289473684211,Python sklearn batched host timing; not MCU single-sample latency; excludes training and I/O
-svr_rbf,76,516.103,6.7908289473684205,Python sklearn batched host timing; not MCU single-sample latency; excludes training and I/O

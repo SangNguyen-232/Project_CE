@@ -1,0 +1,24 @@
+{
+  "diagnostic": {
+    "n": 120,
+    "mae_mg_dl": 54.484395281141694,
+    "rmse_mg_dl": 115.10698146059688,
+    "bias_mg_dl": -23.695357855247615,
+    "mard_percent": 11.644253677532037,
+    "mard_n": 87,
+    "mard_excluded_zero_reference_n": 33,
+    "negative_prediction_n": 15
+  },
+  "fit_mean_baseline": {
+    "n": 120,
+    "mae_mg_dl": 232.6047186919567,
+    "rmse_mg_dl": 288.3865618497718,
+    "bias_mg_dl": 63.4339299563762,
+    "mard_percent": 44.77749877106334,
+    "mard_n": 87,
+    "mard_excluded_zero_reference_n": 33,
+    "negative_prediction_n": 0
+  },
+  "purpose": "diagnostic_only",
+  "used_for_original_algorithm_selection": false
+}

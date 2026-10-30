@@ -1,0 +1,109 @@
+# Báo cáo của một lần chạy nghiên cứu glucose
+
+## Kết luận theo mức bằng chứng
+
+Thuật toán đại diện theo quy tắc lựa chọn trên tune là **ols**. Với dữ liệu hiện tại, giữ **họ hiệu chuẩn affine ba kênh** làm đề xuất kỹ thuật để port: OLS≈PLS đủ ba thành phần, payload 16 byte, ba phép nhân/ba phép cộng. Quy ước hòa có dung sai số học ưu tiên ít siêu tham số; không coi chênh lệch ở mức làm tròn là ưu thế dự đoán.
+
+**Chưa có bằng chứng đủ rằng ba kênh 850/940/1050 nm cung cấp dự đoán glucose hữu ích trong điều kiện đã đánh giá.** PLS giảm RMSE 4.47% so baseline, nhưng ΔRMSE=-12.8980 mg/dL có CI95% [-33.1250; 7.2260], chứa 0. Điều này không chứng minh các kênh hoàn toàn không có thông tin glucose. Rủi ro chính là khả năng nhận dạng từ bước sóng, đường quang, dữ liệu và chuyển thiết bị.
+
+RBF-SVR cần payload lớn gấp 195 lần OLS trong cấu hình được thử và có điểm tune kém hơn họ affine. Đây là kết luận trong grid/dữ liệu hiện tại, không phải tuyên bố mọi SVR đều kém. Chưa có số đo năng lượng để công bố mức tiết kiệm µJ/mẫu.
+
+## Giao thức của lần thực thi
+
+Nguồn mẫu là [Fuglerud, DataverseNO V2.1, DOI 10.18710/NSHFAK](https://doi.org/10.18710/NSHFAK), CC0. CSV gọn có ba đặc trưng AU; archive toàn phổ giữ cùng ID, nhãn và 4200 bước sóng. Các nhãn mmol/L đổi sang mg/dL bằng 18.0156. Đây là phổ đo bằng thiết bị nghiên cứu bên ngoài, chưa phải số đo của board dự kiến hoặc đường huyết người.
+
+Chia theo nhóm thành phần: 197 dòng fit, 76 dòng tune và 120 dòng test/35 nhóm; mọi phép lặp cùng thành phần ở cùng nhóm. Scaler và hệ số chỉ học fit. Thử 29 cấu hình của bốn họ trên cùng tune, chọn cấu hình tốt nhất từng họ bằng Q. Giữ các họ trong vùng Q không quá 5% tốt nhất, ưu tiên payload nhỏ, áp dung sai hòa rồi số siêu tham số/tên. `algorithm_comparison.csv`, `all_tuning_candidates.csv` và `decision.json` ghi đầy đủ bằng chứng lựa chọn.
+
+Các mô hình và `protocol.json` được ghi trước khi sinh các bảng test. Không dùng test để chọn siêu tham số hoặc thuật toán. Tuy nhiên, tập test này đã được xem trong quá trình nghiên cứu trước khi thiết kế các bổ sung nhiệt độ/toàn phổ; vì vậy kết quả có phạm vi **hồi cứu và thăm dò**, không phải xác nhận đăng ký trước. Một lần thực thi hiện tại không làm tập test trở lại trạng thái chưa từng được xem.
+
+## 1. Kết quả đủ bốn mô hình và ứng viên nhiệt độ
+
+Mỗi mô hình có 120 ước lượng trong `glucose_estimates_<algo>.csv`, hệ số ở `models/<algo>.json`, metric, bootstrap nhóm, so cặp baseline và ví dụ tính riêng. Không cắt dự đoán âm. MARD chỉ dùng 87 tham chiếu dương; 33 tham chiếu 0 vẫn dùng cho MAE/RMSE/Bias.
+
+| Phương pháp | MAE mg/dL | RMSE mg/dL | Bias mg/dL | MARD % | Dự đoán âm | Payload float32 byte |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ols | 227.3660 | 275.4886 | 90.2083 | 48.8923 | 0 | 16 |
+| ridge | 227.3498 | 275.4959 | 90.1532 | 48.8735 | 0 | 16 |
+| pls | 227.3660 | 275.4886 | 90.2083 | 48.8923 | 0 | 16 |
+| svr_rbf | 231.3229 | 291.3170 | 77.4346 | 44.3679 | 0 | 3120 |
+| ols_temperature | 222.6395 | 266.3622 | 87.4145 | 46.9354 | 0 | 24 |
+| fit_mean_baseline | 232.6047 | 288.3866 | 63.4339 | 44.7775 | 0 | 4 |
+| PLS toàn phổ — đối chứng | 54.4844 | 115.1070 | -23.6954 | 11.6443 | 15 | Không thuộc cấu hình 3 LED |
+
+Các số chính xác nằm ở [test_comparison.csv](test_comparison.csv). OLS và PLS3 gần trùng dự đoán vì giữ cùng hạng tuyến tính; không xem OLS/Ridge/PLS đủ hạng như ba họ hàm hoàn toàn độc lập. Ridge thử mức điều chuẩn riêng; SVR thuộc họ phi tuyến. Nhiệt độ bổ sung thông tin đầu vào, chưa tạo tính chọn lọc glucose tự động.
+
+![Toàn bộ dự đoán test](all_test_predictions.png)
+
+## 2. So cặp với baseline
+
+Baseline là hằng mean(y_fit)=416.827943 mg/dL, không fit lại từ test hoặc mỗi bootstrap. Mỗi draw lấy 35 nhóm thành phần có hoàn lại, giữ mọi dòng trong nhóm và dùng **cùng chỉ số lấy mẫu** cho mô hình và baseline. Tính Δ=metric(model)−metric(baseline); Δ âm ưu tiên mô hình. Bảng ghi khoảng percentile 95% từ 1000 draws.
+
+| Phương pháp | ΔMAE mg/dL | CI95% ΔMAE | ΔRMSE mg/dL | CI95% ΔRMSE |
+| --- | ---: | --- | ---: | --- |
+| ols | -5.2387 | [-26.2739; 13.5953] | -12.8980 | [-33.1250; 7.2260] |
+| ridge | -5.2549 | [-26.2201; 13.5230] | -12.8907 | [-33.0637; 7.1801] |
+| pls | -5.2387 | [-26.2739; 13.5953] | -12.8980 | [-33.1250; 7.2260] |
+| svr_rbf | -1.2818 | [-6.4544; 4.2142] | 2.9305 | [-1.2615; 7.2238] |
+| ols_temperature | -9.9652 | [-32.0891; 9.9534] | -22.0243 | [-42.5131; -3.6142] |
+| full_spectrum_diagnostic | -178.1203 | [-246.4409; -118.2635] | -173.2796 | [-257.6500; -113.0824] |
+
+Khoảng ΔRMSE và ΔMAE của OLS/PLS3 chứa 0, nên chưa xác lập giảm sai số theo so sánh có điều kiện này. Không xem việc khoảng RMSE riêng của mô hình phủ giá trị baseline là phép kiểm so cặp. Tần suất bootstrap Δ<0 chỉ là mô tả, không phải p-value. Các khoảng chỉ điều kiện trên mô hình đã cố định, các nhóm quan sát và một ngày test; chưa bao gồm chọn mô hình, chuyển thiết bị hay hiệu chỉnh nhiều phép so sánh.
+
+![Khoảng so cặp baseline](paired_baseline.png)
+
+Dải tham chiếu 70–180 mg/dL chỉ có **3 dòng/1 nhóm**; PLS có MAE=314.7425 mg/dL. Không đủ bao phủ dải này để suy độ chính xác trong miền ứng dụng. Xem [test_condition_comparison.csv](test_condition_comparison.csv); mọi mô hình dùng cùng các dòng.
+
+## 3. Ứng viên có nhiệt độ và dữ liệu thiếu
+
+OLS_temperature nhận `[a850,a940,a1050,temperature_c]`; median fit=37.7000007629 °C, học trên cùng tập fit. Có 18 dòng fit, 3 dòng tune và 6 dòng test thiếu nhiệt độ. Chỉ điền nhiệt độ thiếu bằng median fit; không học từ tune/test, không loại dòng và không sửa CSV gốc. Cờ `temperature_imputed` ghi rõ dòng dùng median. Scaler và OLS cũng chỉ học fit. Payload 24 byte gồm 20 byte hệ số và 4 byte median, chưa tính chương trình.
+
+So với OLS ba kênh, ΔRMSE nhiệt độ=-9.1263 mg/dL, CI95% [-16.5816; -1.1166]; xem [paired_temperature_vs_ols.json](paired_temperature_vs_ols.json). Các chỉ số của ứng viên nhiệt độ vẫn phải đọc cùng sai số tuyệt đối lớn và phạm vi thăm dò sau khi test đã được xem.
+
+Đây là **nhiệt độ metadata của thiết bị nguồn, chưa phải số đọc TMP117**. Nó minh họa cách đưa biến nhiệt vào hiệu chuẩn, chưa xác nhận bù nhiệt vật lý trên board. Dataset không có TSL2591, lux, phổ LED thực hoặc điện áp LED-off; không tạo thêm những đại lượng đó.
+
+## 4. Đối chứng toàn phổ nguồn
+
+PLS diagnostic dùng đủ 4200 cột 400–2499.5 nm, cùng ID fit/tune/test và StandardScaler chỉ học fit. Grid cố định 1/2/3/5/8/10/15 thành phần, chọn bằng Q trên tune rồi đóng băng trước báo cáo test. Chọn 15 thành phần; trạng thái chọn tại biên trên grid được lưu trong JSON. Không mở rộng grid sau khi xem test. RMSE=115.1070 mg/dL, giữ 15 dự đoán âm. Mọi đầu ra nằm ở [full_spectrum/summary.json](full_spectrum/summary.json).
+
+Đối chứng cho thấy phổ rộng nguồn có thông tin dự đoán tốt hơn baseline theo thiết kế này; chưa chứng minh tính đặc hiệu hóa học, nhân quả hoặc thông tin riêng tại ba kênh. Tương quan cao và các giá trị suy biến của ma trận không tự chứng minh thiếu tín hiệu glucose. Không có đỉnh hấp thụ mạnh tại một kênh cũng chưa đủ kết luận kênh đó không có thông tin gián tiếp.
+
+**Không gọi đây là tái lập nguyên bài báo.** [Bài Fuglerud, mục 2.3](https://onlinelibrary.wiley.com/doi/full/10.1002/jbio.202000450) giảm trọng số các vùng nước/detector/fringe và dùng CV khác. Phép kiểm hiện tại dùng toàn phổ nguồn với chuẩn hóa fit-only, không triển khai weighting đó. Đối chứng không tham gia chọn mô hình ba kênh và không thay linh kiện. OPT101/ba LED dự kiến không cung cấp toàn 4200 kênh đến 2500 nm.
+
+## 5. Ví dụ tính từng bước
+
+Cùng mẫu `test-0001`, `ValidationData.txt` dòng 2: AU `[0.019665002822876,0.0270817577838898,0.0243116617202759]`, nhiệt độ nguồn 36.9000015258789 °C. Nhãn 25 mmol/L×18.0156=450.39 mg/dL chỉ dùng sau dự đoán để tính sai số.
+
+- **ols:** `b=-975.444686966`, trọng số `[-519899.4158648425, -701897.0959287932, 1262786.003777801]`; từng tích `[-10223.823480593712, -19008.607141159242, 30700.426148944945]`; `b+sum=492.550840226` mg/dL. [Phép tính JSON](worked_example_ols.json).
+- **ridge:** `b=-972.148427188`, trọng số `[-518794.743772762, -700174.1964821438, 1259832.3700324693]`; từng tích `[-10202.100100784597, -18961.947995659088, 30628.618404482844]`; `b+sum=492.421880852` mg/dL. [Phép tính JSON](worked_example_ridge.json).
+- **pls:** `b=-975.444686966`, trọng số `[-519899.4158648426, -701897.0959287923, 1262786.0037778006]`; từng tích `[-10223.823480593714, -19008.607141159217, 30700.42614894493]`; `b+sum=492.550840226` mg/dL. [Phép tính JSON](worked_example_pls.json).
+- **svr_rbf:** chuẩn hóa `z=[-0.8755466154212117, -0.8579089363082543, -0.8371430624204135]`; gamma=0.1; tổng 193 tích kernel=-0.857263846564; intercept=421.43486583; kết quả=420.577601983 mg/dL. Toàn bộ support vector, khoảng cách, kernel, dual và tích nằm ở [bảng kernel](worked_example_svr_rbf_kernel.csv). [Phép tính JSON](worked_example_svr_rbf.json).
+- **ols_temperature:** `b=-3183.89543864`, trọng số `[-319618.5489078, -1070715.5539565878, 1428507.0150294185, 112.64076627308532]`; từng tích `[-6285.299666515418, -28996.8592876957, 34729.3793144363, 4156.444447353017]`; `b+sum=419.769368941` mg/dL. [Phép tính JSON](worked_example_ols_temperature.json).
+
+Với affine, mỗi JSON lưu đầu vào, từng tích và intercept. Với SVR, lưu mean/scale, khoảng cách bình phương tới từng support, gamma, kernel, dual, tích và tổng; bảng CSV đầy đủ có thể dùng để tính lại đầu ra. Hệ số và mã băm mô hình trong từng dòng ước lượng cho phép truy vết. Datasheet không trực tiếp tạo các hệ số hoặc nồng độ này.
+
+## 6. Khả thi phần cứng và giới hạn
+
+Giữ affine vì ít tham số/phép toán và dễ kiểm tra khi port sang ESP32-S3; **chưa có bằng chứng đo năng lượng**. Payload không bằng RAM/Flash toàn chương trình. Chưa đo chu kỳ CPU, stack/heap, công suất hoặc năng lượng. Timing máy tính và thông số danh định datasheet không đủ suy µJ/suy luận.
+
+Dataset là PBS cùng các chất gây nhiễu, cuvette 1 mm, khác nước cất và chiều dài quang chưa chốt của thiết kế. Phổ thiết bị nguồn không tương đương tích phân ba LED, đáp ứng detector, hình học và nhiệt độ thực. Cần thu mẫu chuẩn trên chính hệ đo, kiểm tra độ chọn lọc/độ nhạy ba kênh qua nhiều lần pha/ngày, bao phủ đủ dải mục tiêu, hiệu chuẩn lại rồi đánh giá bằng một tập test mới. Chưa có cơ sở áp hệ số AU nguồn trực tiếp lên ADC count/volt hoặc gọi kết quả là đo đường huyết người.
+
+## 7. Nguồn datasheet và ràng buộc cấu hình
+
+Các thông số và URL dưới đây được lưu trong cấu hình đầu vào và in lại bởi chính lần thực thi này. Đây là thông số hãng, không phải dữ liệu glucose hoặc số đo trên phần cứng dự án.
+
+- **[TSAL6200](https://www.vishay.com/docs/81010/tsal6200.pdf):** thông số `{"absolute_max_forward_current_mA": 100, "half_intensity_angle_deg": 17, "peak_wavelength_nm": 940, "spectral_bandwidth_nm": 30, "typ_forward_voltage_V_at_100mA_20ms": 1.35, "typ_radiant_power_mW_at_100mA_20ms": 40}`. Optical typical values are stated at100mA test conditions, not measured values at Proposal50mA.
+- **[VSLY5850](https://www.vishay.com/docs/83160/vsly5850.pdf):** thông số `{"absolute_max_forward_current_mA": 100, "half_intensity_angle_deg": 3, "peak_wavelength_min_max_nm": [840, 870], "spectral_bandwidth_nm": 30, "typ_forward_voltage_V_at_100mA_20ms": 1.65, "typ_peak_wavelength_nm": 850, "typ_radiant_power_mW_at_100mA_20ms": 55}`. 
+- **[OPT101](https://www.ti.com/lit/ds/symlink/opt101.pdf):** thông số `{"internal_feedback_ohm": 1000000, "output_high_min_V": "VS−1.3", "output_high_typ_V": "VS−1.15", "output_offset_mV_min_typ_max": [5, 7.5, 10], "supply_V": [2.7, 36], "typ_bandwidth_Hz": 14000, "typ_current_responsivity_A_W_at_650nm": 0.45, "typ_quiescent_current_uA_dark": 120}`. Typical spectral response declines near silicon long-wavelength cutoff. No numerical guaranteed responsivity for1050nm, no glucose calibration. Output-high minimum under table conditions is not a universal exact saturation voltage.
+- **[ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf):** thông số `{"data_rate_SPS": [8, 860], "derived_LSB_V": 6.25e-05, "input_operating_V": "GND to VDD", "pga_half_range_V": 2.048, "resolution_bits_signed": 16, "supply_V": [2, 5.5], "typ_continuous_current_uA": 150}`. FSR is ADC scaling, not allowed pin voltage beyond rails; single-ended positive half uses0..32767 codes.16bit nominal is not full-system accuracy.
+- **[TMP117](https://www.ti.com/lit/ds/symlink/tmp117.pdf):** thông số `{"max_error_degC_in_minus20_to50": 0.1, "resolution_degC": 0.0078125, "supply_V_full_temperature": [1.8, 5.5], "supply_V_minus55_to70": [1.7, 5.5], "typ_current_uA_at_1Hz": 3.5, "typ_shutdown_current_uA": 0.15}`. Measures sensor die temperature; cuvette coupling and thermal lag require characterization.3.5uA refers to1Hz cycle, not all modes. Does not specify glucose temperature correction.
+- **[TSL2591](https://look.ams-osram.com/m/c901de8e97608f8/original/TSL2591-DS000338.pdf):** thông số `{"channels": ["CH0 broadband visible+IR", "CH1 infrared"], "integration_ms": [100, 200, 300, 400, 500, 600], "max_active_current_uA_at3V": 325, "supply_V": [2.7, 3.6], "typ_active_current_uA_at3V": 275}`. Lux uses an empirical human-eye approximation. No glucose signal, no calibrated spectral irradiance at three Proposal bands.100ms minimum integration prevents fresh independent860Hz ambient results.
+- **[ESP32-S3](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf):** thông số `{"FPU": "single precision", "cores": 2, "internal_SRAM_KB": 512, "max_clock_MHz": 240}`. Chip specification does not establish free application heap, board Flash size, inference time or energy.
+- **[Yolo UNO](https://ohstem.vn/san-pham/yolo-uno/):** thông số `{"SoC": "ESP32-S3", "listed_Flash_MB_conflict": [16, 4], "listed_PSRAM_MB": 8}`. Same page states16MB Flash in prose and4MB in specifications. Board revision, actual Flash, GPIO47/48 routing must be verified; no unverified exact pinout claim.
+- **approximately1050nm LED — mã linh kiện chưa chốt:** thông số `{}`. Cannot identify unique official datasheet, spectral bandwidth, forward voltage or radiant output. Do not silently substitute a part.
+- **three logic-level N-MOSFET LED drivers — mã linh kiện chưa chốt:** thông số `{}`. Need RDS(on) at applicable3.3V gate drive, thermal and current ratings. Threshold voltage alone does not establish full enhancement.
+
+Từ cấu hình ADS1115, bước mã q=2×2.048/2^16=6.25e-05 V/code. Đây là độ phân giải điện theo datasheet, chưa phải độ phân giải glucose. Datasheet không cung cấp các hệ số hiệu chuẩn AU→mg/dL; các hệ số được học từ dữ liệu fit.
+
+## Chạy và kiểm chứng
+
+Chạy `python scripts/run_once.py` từ thư mục dự án để tạo một bộ kết quả trong `results/run/` cùng kết quả kiểm thử. Dữ liệu, cấu hình và mã nguồn được ghi hash trong `manifest.json`; đầu ra mô hình, CSV/JSON, bảng kernel, biểu đồ và kết quả kiểm thử được giữ trong cùng bộ kết quả. Các file dữ liệu đầu vào/metadata là điều kiện để thực thi; không phải kết quả từ một lần nghiên cứu khác.

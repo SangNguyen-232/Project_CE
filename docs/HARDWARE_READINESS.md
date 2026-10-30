@@ -2,7 +2,7 @@
 
 ## 1. Mức sẵn sàng hiện tại
 
-Mô hình đã tạo được giá trị mg/dL từ AU của dataset đo bên ngoài, có đối chiếu nhãn tham chiếu và mã kiểm thử. Chưa có phép đo từ board Proposal. Quyết định PLS3 chỉ là lựa chọn tạm thời của một hiệu chuẩn affine; PLS3/OLS tương đương trên dữ liệu này. Sai số độc lập còn lớn, không thể dùng đầu ra cho quyết định sức khỏe hoặc khẳng định thiết bị đo đã hoạt động.
+Mô hình đã tạo được giá trị mg/dL từ AU của dataset đo bên ngoài, có đối chiếu nhãn tham chiếu và mã kiểm thử. Chưa có phép đo từ board Proposal. Quyết định hiện hành chọn OLS làm đại diện họ hiệu chuẩn affine với dung sai hòa; PLS3 gần tương đương trên dữ liệu này. Đề xuất này dựa trên tính gọn, chưa xác nhận độ chính xác đo glucose. Sai số độc lập còn lớn, không thể dùng đầu ra cho quyết định sức khỏe hoặc khẳng định thiết bị đo đã hoạt động.
 
 ## 2. Phần cứng và đường quang
 
@@ -12,7 +12,7 @@ Mô hình đã tạo được giá trị mg/dL từ AU của dataset đo bên ng
 - Xác minh điện áp nguồn, offset/độ lợi và swing OPT101 theo tải; `VS−1.3 V` là điều kiện thông số, không ngưỡng bão hòa cứng cho mọi board.
 - Xác nhận PGA, cấu hình single-ended, dải analog và nhiễu thực tế ADS1115. LSB 62.5 µV ở ±2.048 V không đồng nghĩa độ chính xác 16 bit hoặc một độ phân giải mg/dL xác định.
 - Xác định revision Yolo UNO, Flash/PSRAM thực, chân GPIO47/48, chân I2C và tải nguồn; trang board có thông tin Flash chưa nhất quán. Không suy toàn bộ RAM khả dụng từ dung lượng SRAM của chip.
-- Đo vị trí cảm biến TMP117 có phản ánh nhiệt dung dịch hay không. Kiểm tra đáp ứng TSL2591 với ánh sáng lọt, vị trí che chắn và độ trễ tích phân. Không dùng lux hoặc nhiệt độ như glucose tham chiếu.
+- Mặc dù đã có ứng viên dùng nhiệt độ metadata nguồn, chưa xác nhận phép đo TMP117: cần đo vị trí cảm biến có phản ánh nhiệt dung dịch hay không. Kiểm tra đáp ứng TSL2591 với ánh sáng lọt, vị trí che chắn và độ trễ tích phân. Không dùng lux hoặc nhiệt độ như glucose tham chiếu.
 
 ## 3. Dữ liệu cần thu và hiệu chuẩn lại
 
@@ -29,3 +29,5 @@ Port hàm toán học đã hiệu chuẩn vào MCU, kiểm tra tương đương 
 Thực hiện đánh giá độc lập nhiều ngày và báo cáo MAE/RMSE/Bias/MARD với số mẫu và bất định phù hợp. Tiêu chí chấp nhận độ chính xác cần thống nhất cho mục tiêu nghiên cứu in-vitro trước đo; nghiên cứu hiện tại chưa đưa ra chuẩn lâm sàng hoặc tiêu chí đạt thiết bị. Nếu không cải thiện rõ so baseline và chưa chứng minh độ chọn lọc glucose, cần xem lại khả năng nhận dạng của ba kênh trước khi tuyên bố tính khả thi đo thực tế.
 
 Đây là danh sách xác minh tương lai, không phải các hạng mục thu nhận/lọc/QC đã được triển khai trong dự án mới.
+
+Bằng chứng hiện hành và bootstrap so cặp nằm trong [báo cáo](../results/run/REPORT.vi.md). Đối chứng toàn phổ có đầu vào rộng hơn phần cứng dự kiến, chưa phải bằng chứng ba LED hoặc detector của Proposal đủ chọn lọc glucose.

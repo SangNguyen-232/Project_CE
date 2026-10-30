@@ -14,7 +14,7 @@ lactate, ethanol, acetaminophen và caffeine trong PBS; thiết bị NIR Systems
 cuvette 1 mm, bước lấy phổ 0.5 nm và băng thông thiết bị 8.75 nm. Dữ liệu xuất là
 `−log(I/I0)` với đơn vị AU; cơ số log không được nguồn chỉ rõ. Phạm vi phổ xuất
 thực tế là 400–2499.5 nm, gồm 4200 điểm. Chỉ lấy đúng các cột **850, 940, 1050 nm**
-để nghiên cứu cấu hình ba kênh; không lấy thêm đặc trưng phổ ngoài Proposal.
+để so sánh bốn mô hình chính của cấu hình ba kênh. Đối chứng PLS riêng sử dụng toàn 4200 cột nguồn, không tham gia lựa chọn mô hình phần cứng.
 
 Hai nguồn khác đã kiểm tra metadata nhưng chưa đưa số liệu vào thử nghiệm:
 
@@ -72,19 +72,18 @@ metadata ghi rõ giới hạn này. `source_run` được lưu nguyên dạng me
 không giả định rằng riêng run/cuvette định danh một lần pha độc lập.
 
 Calibration có ngày 2/3/4; test có ngày 5, run 4 và do tác giả chuẩn bị riêng.
-Tách nội bộ calibration theo `group_id` cho hiệu chuẩn/lựa chọn; giữ nguyên
-test đến khi đóng băng quyết định. Không dùng glucose hoặc chất gây nhiễu làm
+Tách nội bộ calibration theo `group_id` cho hiệu chuẩn/lựa chọn; mô hình được đóng băng trước tính bảng test. Tập test đã từng được xem trước các bổ sung nên kết quả hiện hành mang phạm vi hồi cứu/thăm dò. Không dùng glucose hoặc chất gây nhiễu làm
 biến đầu vào. Nhãn chỉ dùng làm đích và để chống rò rỉ giữa các phổ lặp.
 
 Có 21 dòng calibration và 6 dòng test thiếu nhiệt độ; ô thiếu được xuất rỗng,
-không điền giá trị giả. Các đặc trưng quang đều hữu hạn. Glucose tham chiếu bằng
+không sửa giá trị nguồn. Ứng viên OLS_temperature điền riêng đầu vào nhiệt độ thiếu bằng median fit và ghi cờ; đó là imputation được khai báo, không phải số đo mới. Các đặc trưng quang đều hữu hạn. Glucose tham chiếu bằng
 0 vẫn được giữ cho MAE/RMSE/Bias; không xác định sai số tương đối tại mẫu này.
 Miền glucose toàn nguồn là 0–50 mmol/L = 0–900.78 mg/dL, gồm nhiều mức ngoài miền
 sinh lý; kết quả trên toàn miền không chứng minh độ chính xác trong miền sinh lý.
 
 ## Chạy lại
 
-Benchmark sử dụng CSV gọn đã kèm dự án, không cần Internet. Để kiểm chứng độc lập
+Nghiên cứu sử dụng CSV gọn và archive toàn phổ đã kèm dự án, không cần Internet sau khi cài thư viện. Để kiểm chứng độc lập
 từ file gốc (khoảng 67 MB):
 
 ```bash
@@ -99,8 +98,15 @@ python scripts/fetch_reference.py --offline
 
 Đổi vị trí cache bằng `--cache /duong/dan/raw`; đổi thư mục xuất bằng `--output`.
 Hash CSV kỳ vọng và toàn bộ hash nguồn nằm trong `data/reference/metadata.json`.
-`data/provenance/dataset_sources.json` ghi nguồn, giấy phép, vai trò và điều đã
-kiểm chứng. Không diễn giải test một ngày là đánh giá khả năng tổng quát qua
+`data/reference/metadata.json` và snapshot API `repository_metadata.json` ghi nguồn, giấy phép, hash và điều kiện/giới hạn. Không diễn giải test một ngày là đánh giá khả năng tổng quát qua
 nhiều ngày, nhiều thiết bị hoặc nhiều người. Nhãn pha chuẩn của nguồn không có
 độ bất định từng mẫu hay xét nghiệm glucose độc lập; bootstrap sai số dự đoán
 không thay thế những đại lượng còn thiếu đó.
+
+## Archive toàn phổ và biến nhiệt độ
+
+[full_spectra.npz](../data/reference/full_spectra.npz) chứa 393×4200 giá trị đo cùng ID, lưới bước sóng và nhãn; [full_spectra_metadata.json](../data/reference/full_spectra_metadata.json) có hash file/mảng, checksum raw và ánh xạ với ba anchor 850/940/1050 nm. Mã kiểm tra khớp ID/nhãn/anchor trước fit. Có thể trích lại bằng `PYTHONPATH=src python -m glucose_ce.spectrum_diagnostic extract --cache data/raw --output /tmp/project-ce-full-check` sau khi tải raw nguồn.
+
+Đối chứng dùng StandardScaler fit-only và PLS(scale=False), chưa tái lập giảm trọng số vùng phổ/CV của bài báo. Nó được ghi `diagnostic_only`, không xem là dữ liệu ba LED hoặc kết quả phần cứng. Chọn số thành phần ở biên grid được báo trong JSON, không mở grid lại từ test.
+
+Trong split hiện hành, thiếu nhiệt độ ở 18 dòng fit, 3 dòng tune và 6 dòng test. Median và scaler của ứng viên nhiệt độ chỉ học fit; mọi dòng được giữ. Metadata nhiệt này không phải đọc từ TMP117, và dataset không cung cấp TSL2591/lux/LED-off. Bảng sai số theo tình trạng thiếu nhiệt và dải nồng độ nằm ở [test_condition_comparison.csv](../results/run/test_condition_comparison.csv).
