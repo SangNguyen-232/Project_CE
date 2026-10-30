@@ -1,0 +1,7 @@
+# Reproduction environment: Python 3.11.7 (Linux x86_64).
+# Exact direct scientific dependencies; pip resolves transitive dependencies.
+numpy==1.26.4
+scipy==1.11.4
+scikit-learn==1.2.2
+matplotlib==3.8.0
+pytest==7.4.0

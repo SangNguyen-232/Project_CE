@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-10-30",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "sources": [
+    {
+      "id": "D01",
+      "kind": "external_experimental_reference_dataset",
+      "selected": true,
+      "title": "Aqueous glucose measured by NIR spectroscopy",
+      "author": "Fuglerud, Silje Skeide",
+      "year": 2021,
+      "repository": "DataverseNO / NTNU",
+      "doi": "10.18710/NSHFAK",
+      "url": "https://doi.org/10.18710/NSHFAK",
+      "api_url": "https://dataverse.no/api/datasets/:persistentId/?persistentId=doi:10.18710/NSHFAK",
+      "repository_version": "2.1",
+      "license": {
+        "name": "CC0 1.0",
+        "uri": "http://creativecommons.org/publicdomain/zero/1.0",
+        "iconUri": "https://licensebuttons.net/p/zero/1.0/88x31.png",
+        "rightsIdentifier": "CC0-1.0",
+        "rightsIdentifierScheme": "SPDX",
+        "schemeUri": "https://spdx.org/licenses/",
+        "languageCode": "en"
+      },
+      "verification": "Fresh downloads; byte length and MD5 match live repository metadata; SHA256 independently computed. Original source metadata snapshot included.",
+      "files": [
+        {
+          "id": 113890,
+          "filename": "00_Readme.txt",
+          "filesize": 3124,
+          "md5": "202f7cc7c9a528d65a75aceaa6222790",
+          "persistentId": "doi:10.18710/NSHFAK/Q9PB72"
+        },
+        {
+          "id": 86652,
+          "filename": "CalibrationData.txt",
+          "filesize": 48515400,
+          "md5": "179a38b8ba0a6183d3208513fd818ab0",
+          "persistentId": "doi:10.18710/NSHFAK/IJDPRU"
+        },
+        {
+          "id": 86651,
+          "filename": "ValidationData.txt",
+          "filesize": 18377328,
+          "md5": "d5999afb2f73567da4190b7b7ffea29f",
+          "persistentId": "doi:10.18710/NSHFAK/X4Y81B"
+        }
+      ],
+      "use": "Only measured absorbances at850,940,1050nm as predictors; prepared reference glucose labels as targets.",
+      "conditions": {
+        "sample_matrix": "glucose plus lactate,ethanol,acetaminophen,caffeine in phosphate buffered saline",
+        "instrument": "NIR Systems XDS Rapid Content Analyzer Spectrometer",
+        "path_length_mm": 1,
+        "spectral_sample_step_nm": 0.5,
+        "instrument_bandwidth_nm": 8.75,
+        "source_feature_unit": "AU",
+        "absorbance_logarithm_base": "unspecified by source",
+        "label_unit": "mmol/L"
+      },
+      "evidence_sections": [
+        "Repository V2.1 metadata and file listing",
+        "00_Readme.txt methodology and variable list",
+        "CalibrationData.txt and ValidationData.txt first-row headers",
+        "P01 sections2.1–2.3"
+      ],
+      "warning": "External spectrometer data; not Proposal hardware validation; source already applied author-level sample removal."
+    },
+    {
+      "id": "P01",
+      "kind": "primary_experimental_paper",
+      "title": "Investigation of the effect of clinically relevant interferents on glucose monitoring using near-infrared spectroscopy",
+      "authors": [
+        "Fuglerud SS",
+        "Ellingsen R",
+        "Aksnes A",
+        "Hjelme DR"
+      ],
+      "year": 2021,
+      "journal": "Journal of Biophotonics",
+      "doi": "10.1002/jbio.202000450",
+      "url": "https://onlinelibrary.wiley.com/doi/full/10.1002/jbio.202000450",
+      "evidence_sections": [
+        "2.1 Samples",
+        "2.2 NIR measurements",
+        "2.3 Chemometric analysis",
+        "Data availability"
+      ],
+      "use": "Measurement conditions, concentration preparation, source-level preprocessing/removal and independent validation. Published full-spectrum accuracy is not imported as three-channel performance."
+    },
+    {
+      "id": "D02",
+      "kind": "experimental_dataset_candidate",
+      "selected": false,
+      "author": "Davison, Nicholas",
+      "year": 2024,
+      "title": "Development and optimisation of a Near-Infrared spectroscopic system for glucose quantification in aqueous and intralipid-based samples",
+      "doi": "10.17635/lancaster/researchdata/666",
+      "url": "https://research.lancaster-university.uk/en/datasets/development-and-optimisation-of-a-near-infrared-spectroscopic-sys/",
+      "license": "CC BY per repository; version unspecified on landing page",
+      "access_status": "Metadata and file listing inspected; numerical OPJU contents not parsed.",
+      "files": [
+        "Detectors_comparison.opju",
+        "Intralipid_and_aq_glucose_comparison.opju",
+        "Light_sources_comparison.opju"
+      ],
+      "reason_not_selected": "Exact numeric schema/wavelengths/labels unverified; selected D01 offers directly parseable exact requested wavelengths and separate validation."
+    },
+    {
+      "id": "D03",
+      "kind": "experimental_dataset_candidate",
+      "selected": false,
+      "authors": [
+        "Yao, Chunhui",
+        "Zhang, Wanlu",
+        "Bao, Peng",
+        "Ma, Jie",
+        "Zhuo, Wei",
+        "others"
+      ],
+      "title": "Supporting data for Chip-scale sensor for spectroscopic metrology",
+      "doi": "10.17863/CAM.110905",
+      "url": "https://www.repository.cam.ac.uk/items/8e00a93c-0bee-4a5a-8fd7-d12397c627da",
+      "license": "CC-BY-4.0",
+      "files": [
+        "Absoptance spectra of glucose solutions v1.xlsx"
+      ],
+      "access_status": "Metadata inspected; workbook not downloaded/parsed.",
+      "source_description": "Absorptance spectra of0.1%–40% glucose solutions.",
+      "reason_not_selected": "Absorptance differs from absorbance; percent basis and requested wavelengths not yet verified. No unsupported percent-to-mg/dL conversion."
+    },
+    {
+      "id": "R01",
+      "kind": "official_unit_conversion_reference",
+      "publisher": "NIST",
+      "year": 2025,
+      "title": "Certification of Standard Reference Material965c Glucose in Frozen Human Serum",
+      "document": "SP260-253",
+      "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.260-253.pdf",
+      "evidence_sections": [
+        "Section4, printedp21"
+      ],
+      "molar_mass_g_mol": 180.156,
+      "derived_mg_dl_per_mmol_l": 18.0156,
+      "use": "Unit conversion only; no NIST serum samples used in this project."
+    }
+  ]
+}

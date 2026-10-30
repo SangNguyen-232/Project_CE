@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glucose-ce"
+version = "1.0.0"
+description = "Reproducible three-wavelength reference glucose algorithm study"
+requires-python = ">=3.11"
+dependencies = ["numpy==1.26.4", "scipy==1.11.4", "scikit-learn==1.2.2", "matplotlib==3.8.0"]
+
+[project.optional-dependencies]
+test = ["pytest==7.4.0"]
+
+[project.scripts]
+glucose-ce = "glucose_ce.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

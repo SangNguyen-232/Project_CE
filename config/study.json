@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "seed": 20261030,
+  "algorithm_version": "1.0.0",
+  "features": ["a850", "a940", "a1050"],
+  "tune_group_fraction": 0.25,
+  "selection": {
+    "score": "(RMSE + MAE + abs(Bias) + percentile90(composition_RMSE)) / 4",
+    "near_best_fraction": 0.05,
+    "tie_break_order": ["payload_float32_bytes", "score", "algorithm_name"],
+    "freeze_training": "fit_only; no refit on tune or test",
+    "status": "provisional_reference_only"
+  },
+  "grids": {
+    "ols": [{}],
+    "ridge": [{"alpha": 0.001}, {"alpha": 0.01}, {"alpha": 0.1}, {"alpha": 1.0}, {"alpha": 10.0}, {"alpha": 100.0}, {"alpha": 1000.0}],
+    "pls": [{"n_components": 1}, {"n_components": 2}, {"n_components": 3}],
+    "svr_rbf": {"C": [10.0, 100.0, 1000.0], "epsilon": [1.0, 10.0], "gamma": ["scale", 0.1, 1.0]}
+  },
+  "uncertainty": {"bootstrap_groups": 1000, "coverage": 0.95},
+  "quantization_scenario": {"adc_fsr_v": 2.048, "signed_bits": 16, "assumed_equal_blank_and_sample_voltages_v": [0.1, 0.5, 1.0, 1.5], "absorbance_log_base": 10, "log_base_transfer_verified": false}
+}

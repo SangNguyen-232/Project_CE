@@ -1,0 +1,96 @@
+{
+  "verified_on": "2026-10-30",
+  "software_documentation_version": "1.2.2",
+  "sources": [
+    {
+      "id": "A01",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "LinearRegression",
+      "url": "https://scikit-learn.org/1.2/modules/generated/sklearn.linear_model.LinearRegression.html",
+      "verified_sections": ["Objective and parameters", "coef_, rank_, singular_", "Notes: scipy.linalg.lstsq"],
+      "use": "OLS mathematical objective and implementation; not measured glucose performance"
+    },
+    {
+      "id": "A02",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "Ridge",
+      "url": "https://scikit-learn.org/1.2/modules/generated/sklearn.linear_model.Ridge.html",
+      "verified_sections": ["L2 objective", "alpha", "solver=svd"],
+      "use": "Regularization objective and solver behavior; no claim Ridge must outperform OLS"
+    },
+    {
+      "id": "A03",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "PLSRegression",
+      "url": "https://scikit-learn.org/1.2/modules/generated/sklearn.cross_decomposition.PLSRegression.html",
+      "verified_sections": ["PLS1 versus PLS2 depends on targets", "scale", "x_rotations_", "n_iter_"],
+      "use": "PLS attributes and centering/scaling; do not confuse two components with PLS2",
+      "documentation_caveat": "Old API page n_components bound mentions n_targets; actual regression implementation allows components up to feature rank, so rank checked separately."
+    },
+    {
+      "id": "A04",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "SVR",
+      "url": "https://scikit-learn.org/1.2/modules/generated/sklearn.svm.SVR.html",
+      "verified_sections": ["LIBSVM and more-than-quadratic fit scaling", "C, epsilon, gamma", "support_vectors_, dual_coef_"],
+      "use": "RBF-SVR settings and model representation; not MCU timing or energy evidence"
+    },
+    {
+      "id": "A05",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "Cross decomposition user guide",
+      "url": "https://scikit-learn.org/1.2/modules/cross_decomposition.html",
+      "verified_sections": ["Covariance interpretation", "Projection/rotation", "PLSRegression"],
+      "use": "Supervised latent-variable interpretation and affine prediction"
+    },
+    {
+      "id": "A06",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "Support Vector Machines user guide",
+      "url": "https://scikit-learn.org/1.2/modules/svm.html#svr",
+      "verified_sections": ["Regression", "Complexity", "SVR mathematical formulation"],
+      "use": "Epsilon-insensitive primal/dual formulation and kernel inference"
+    },
+    {
+      "id": "A07",
+      "kind": "official_algorithm_documentation",
+      "publisher": "scikit-learn developers",
+      "title": "StandardScaler",
+      "url": "https://scikit-learn.org/1.2/modules/generated/sklearn.preprocessing.StandardScaler.html",
+      "verified_sections": ["z=(x-u)/s", "Training-only statistics", "ddof=0"],
+      "use": "Fit-only standardization to avoid data leakage; this is numerical calibration, not signal filtering"
+    },
+    {
+      "id": "A08",
+      "kind": "official_evaluation_methodology",
+      "publisher": "scikit-learn developers",
+      "title": "Cross-validation: evaluating estimator performance",
+      "url": "https://scikit-learn.org/1.2/modules/cross_validation.html#group-shuffle-split",
+      "verified_sections": ["Independent test and validation", "Cross-validation iterators for grouped data"],
+      "use": "Grouped splitting and test isolation; not evidence of statistical independence of this particular source dataset"
+    },
+    {
+      "id": "A09",
+      "kind": "scientific_terminology",
+      "publisher": "IUPAC",
+      "title": "Beer-Lambert law, B00626",
+      "url": "https://goldbook.iupac.org/terms/view/B00626",
+      "verified_sections": ["Decadic absorbance law and spectral bandwidth condition"],
+      "use": "Physical motivation for empirical calibration; no glucose absorption coefficient at selected wavelengths"
+    }
+  ],
+  "project_derived_analyses": [
+    "OLS/Ridge dense fit order O(np^2+p^3) and affine inference O(p)",
+    "PLS one-target NIPALS approximate fit order O(knph)",
+    "Affine float32 coefficient payload 4(p+1) bytes after folding scaling",
+    "RBF-SVR float32 payload 4[m(p+1)+2p+2] bytes and O(mp) inference with m exponentials",
+    "Composite decision utility Q and five-percent near-best pool are project engineering choices, not clinical standards",
+    "Group bootstrap describes conditional finite-reference-set uncertainty, not hardware transfer or clinical accuracy"
+  ]
+}

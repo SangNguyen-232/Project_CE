@@ -1,5 +1,0 @@
-# Validated runtime: Python 3.11.7. Direct runtime dependencies pinned.
-numpy==1.26.4
-scipy==1.11.4
-matplotlib==3.9.4
-pyserial==3.5

@@ -1,0 +1,73 @@
+{
+  "selected_algorithm": "pls",
+  "candidate_id": "pls:{\"n_components\": 3}",
+  "parameters": {
+    "n_components": 3
+  },
+  "status": "provisional_reference_only",
+  "rule": {
+    "score": "(RMSE + MAE + abs(Bias) + percentile90(composition_RMSE)) / 4",
+    "near_best_fraction": 0.05,
+    "tie_break_order": [
+      "payload_float32_bytes",
+      "score",
+      "algorithm_name"
+    ],
+    "freeze_training": "fit_only; no refit on tune or test",
+    "status": "provisional_reference_only"
+  },
+  "selected_tuning_metrics": {
+    "candidate_id": "pls:{\"n_components\": 3}",
+    "algorithm": "pls",
+    "parameters_json": "{\"n_components\": 3}",
+    "n": 76,
+    "mae_mg_dl": 281.22204988541375,
+    "rmse_mg_dl": 310.59986372403955,
+    "bias_mg_dl": 30.975785169693864,
+    "mard_percent": 321.8175745958409,
+    "mard_n": 70,
+    "mard_excluded_zero_reference_n": 6,
+    "negative_prediction_n": 0,
+    "group_rmse_p90_mg_dl": 437.8730412983962,
+    "score_mg_dl": 265.16768501938583,
+    "payload_float32_bytes": 16,
+    "portable_max_abs_error_mg_dl": 1.5518253349000588e-11
+  },
+  "eligible_candidate_ids": [
+    "ols:{}",
+    "ridge:{\"alpha\": 0.001}",
+    "pls:{\"n_components\": 3}"
+  ],
+  "frozen_model_sha256": "5c6eaf875665abaa4d014ccea35422bf24d1878b1c212678a7f7ddae1841ea39",
+  "baseline_fit_mean_mg_dl": 416.82794314720815,
+  "baseline_tuning_metrics": {
+    "n": 76,
+    "mae_mg_dl": 314.54874234715413,
+    "rmse_mg_dl": 336.98518435140915,
+    "bias_mg_dl": 25.628670770665842,
+    "mard_percent": 305.40982462573953,
+    "mard_n": 70,
+    "mard_excluded_zero_reference_n": 6,
+    "negative_prediction_n": 0,
+    "group_rmse_p90_mg_dl": 483.9520568527918,
+    "score_mg_dl": 290.2786635805052
+  },
+  "beats_baseline_tuning_rmse": true,
+  "beats_baseline_tuning_composite": true,
+  "selection_scope": "All hyperparameters and family selection use tuning compositions only; final parameters fitted on fit split only",
+  "test_used_for_selection": false,
+  "sensitivity_diagnostic": [
+    {
+      "near_best_fraction": 0.0,
+      "algorithm": "pls"
+    },
+    {
+      "near_best_fraction": 0.05,
+      "algorithm": "pls"
+    },
+    {
+      "near_best_fraction": 0.1,
+      "algorithm": "pls"
+    }
+  ]
+}

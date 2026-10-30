@@ -1,0 +1,74 @@
+{
+  "operation": "User-authorized clean rebuild",
+  "date": "2026-10-30",
+  "removed_top_level_entries": [
+    {
+      "path": ".github",
+      "type": "directory"
+    },
+    {
+      "path": ".gitignore",
+      "type": "file"
+    },
+    {
+      "path": ".venv-glucose",
+      "type": "directory"
+    },
+    {
+      "path": "PROJECT_OVERVIEW.md",
+      "type": "file"
+    },
+    {
+      "path": "Project_CE.code-workspace",
+      "type": "file"
+    },
+    {
+      "path": "README.md",
+      "type": "file"
+    },
+    {
+      "path": "data",
+      "type": "directory"
+    },
+    {
+      "path": "docs",
+      "type": "directory"
+    },
+    {
+      "path": "glucose_study",
+      "type": "directory"
+    },
+    {
+      "path": "pytest.ini",
+      "type": "file"
+    },
+    {
+      "path": "requirements.lock.txt",
+      "type": "file"
+    },
+    {
+      "path": "requirements.txt",
+      "type": "file"
+    },
+    {
+      "path": "results",
+      "type": "directory"
+    },
+    {
+      "path": "scripts",
+      "type": "directory"
+    },
+    {
+      "path": "tests",
+      "type": "directory"
+    }
+  ],
+  "retained_protected_metadata": [
+    ".agents",
+    ".aws",
+    ".codex",
+    ".git"
+  ],
+  "reintroduced_foundation": "docs/Proposal.md byte-for-byte from original",
+  "proposal_sha256": "ba2c538c71d47b677b8e500891654c25f53865d87344fb1641919f3254d4a74b"
+}

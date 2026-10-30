@@ -2,42 +2,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
-venv/
-.tox/
-.ruff_cache/
-.coverage
-htmlcov/
+*.egg-info/
+data/raw/
+results/reproduced/
+.mplconfig/
 build/
 dist/
-*.egg-info/
-
-# Reproducible run outputs, audit evidence and local logs.
-/output/
-*.log
-*.wire.bin
-
-# All datasets are generated or acquired locally after cloning.
-/data/
-
-# Local credentials; a reviewed template may be versioned.
-.env
-.env.*
-!.env.example
-
-# Generated document exports and historical binary reports.
-*.pdf
-
-# Editor/OS temporary files and local backups.
-*.swp
-*.swo
-*~
-.DS_Store
-Thumbs.db
-
-# Local firmware builds and IDE state.
-firmware/.pio/
-firmware/.vscode/
-
-# Personal local documentation; never publish.
-/docs/DEFENSE_GUIDE.md
-/docs/PRIVATE_DEFENSE_GUIDE.md

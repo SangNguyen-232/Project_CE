@@ -1,0 +1,5 @@
+assumed_voltage_v,adc_lsb_v,sigma_absorbance_decadic,median_sigma_glucose_mg_dl,max_sigma_glucose_mg_dl,status
+0.1,6.25e-05,0.00011081248737180728,170.14619385185972,170.14619385185972,conditional_math_only_source_log_base_unverified
+0.5,6.25e-05,2.2162497474361458e-05,34.02923877037195,34.02923877037195,conditional_math_only_source_log_base_unverified
+1.0,6.25e-05,1.1081248737180729e-05,17.014619385185973,17.014619385185973,conditional_math_only_source_log_base_unverified
+1.5,6.25e-05,7.387499158120486e-06,11.343079590123983,11.343079590123983,conditional_math_only_source_log_base_unverified

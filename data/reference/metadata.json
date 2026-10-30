@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "dataset_doi": "10.18710/NSHFAK",
+  "dataset_version": "2.1",
+  "license": "CC0-1.0",
+  "extraction_version": "1.0.0",
+  "classification": "external_experimental_reference_dataset",
+  "feature_names": [
+    "a850",
+    "a940",
+    "a1050"
+  ],
+  "feature_unit": "source instrument absorbance AU; logarithm base unspecified by source",
+  "target": "glucose_mg_dl",
+  "target_unit": "mg/dL",
+  "source_target_unit": "mmol/L",
+  "mg_dl_per_mmol_l": 18.0156,
+  "samples_sha256": "a372411aff6fc88d7f43c1a4f31ed7095ae2ebb41083550e074d78285e74d579",
+  "rows": {
+    "calibration": 273,
+    "test": 120
+  },
+  "composition_groups": {
+    "calibration": 56,
+    "test": 35
+  },
+  "composition_overlap_count": 0,
+  "acquisition_days": {
+    "calibration": [
+      2,
+      3,
+      4
+    ],
+    "test": [
+      5
+    ]
+  },
+  "missing_temperature_rows": {
+    "calibration": 21,
+    "test": 6
+  },
+  "source_rows_removed_by_this_project": 0,
+  "group_definition": "exact five-reference-analyte composition; stable SHA256 prefix; independent of partition",
+  "source_row_definition": "1-based line number including header (first measurement is line 2)",
+  "source_files": [
+    {
+      "filename": "00_Readme.txt",
+      "id": 113890,
+      "bytes": 3124,
+      "md5": "202f7cc7c9a528d65a75aceaa6222790",
+      "sha256": "7e7c939d8be24a9cd05cf5c1b869405e04df32679055cfc0ea218e2be1f680f7",
+      "url": "https://dataverse.no/api/access/datafile/113890"
+    },
+    {
+      "filename": "CalibrationData.txt",
+      "id": 86652,
+      "bytes": 48515400,
+      "md5": "179a38b8ba0a6183d3208513fd818ab0",
+      "sha256": "d1b8b01b215d8b20bd67c1a4254c05f04542ba14645443efb5d586371c250269",
+      "partition": "calibration",
+      "rows": 273,
+      "url": "https://dataverse.no/api/access/datafile/86652"
+    },
+    {
+      "filename": "ValidationData.txt",
+      "id": 86651,
+      "bytes": 18377328,
+      "md5": "d5999afb2f73567da4190b7b7ffea29f",
+      "sha256": "e7c8d5777febb88f38a40241ed5af98d1611b7cab72139287b194391c2cf95c4",
+      "partition": "test",
+      "rows": 120,
+      "url": "https://dataverse.no/api/access/datafile/86651"
+    }
+  ],
+  "limitations": [
+    "Source optical instrument is not Proposal hardware; sample is PBS plus interferents, not distilled water alone.",
+    "Three point wavelengths are not LED-band-integrated measurements; no transferable calibration is demonstrated.",
+    "Source logarithm base is unspecified; do not reinterpret these values as calibrated base-10 voltage absorbance.",
+    "Paper describes 42 designed mixtures; exported exact label tuples comprise 56 calibration and 35 test groups. No labels changed.",
+    "Exported interferent ranges can exceed ranges summarized in the paper. Exact exported labels are retained.",
+    "Calibration export already contains 273 spectra, matching the paper after its author-level removal of 86 earlier spectra.",
+    "Mixture labels are prepared reference concentrations, not independently assayed blood glucose with sample-level uncertainties.",
+    "Test samples were prepared separately and acquired on day 5; a single day does not estimate future between-day uncertainty.",
+    "Cuvette identifiers repeat physical vessels, not independent chemical preparations."
+  ]
+}
